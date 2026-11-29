@@ -1,0 +1,177 @@
+name: Migration Check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ARGON_VERSION: "2.13.1"
+  MONGODB_URI: "mongodb://localhost:27017/?replicaSet=rs0"
+  ARGON_PROJECT: "migration-check"
+
+jobs:
+  migration-check:
+    name: Verify migration diff in an Argon sandbox
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Change streams require a replica set, which GitHub service containers
+      # cannot configure — hence docker run.
+      - name: Start MongoDB (single-node replica set)
+        run: |
+          trap 'docker logs ci-mongo >&2 || true' ERR
+          docker run -d --name ci-mongo -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do
+            docker exec ci-mongo mongosh --quiet --eval 'db.runCommand({ping: 1})' && break
+            sleep 1
+          done
+          docker exec ci-mongo mongosh --quiet --eval 'db.runCommand({ping: 1})'
+          docker exec ci-mongo mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "localhost:27017"}]})'
+          for i in $(seq 1 30); do
+            [ "$(docker exec ci-mongo mongosh --quiet --eval 'db.hello().isWritablePrimary')" = "true" ] && break
+            sleep 1
+          done
+          test "$(docker exec ci-mongo mongosh --quiet --eval 'db.hello().isWritablePrimary')" = true
+
+      - name: Install Argon CLI (v${{ env.ARGON_VERSION }})
+        run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          base_url="https://github.com/argon-lab/argon/releases/download/v${ARGON_VERSION}"
+          curl -fsSL -o "$tmp_dir/argon-linux-amd64" "${base_url}/argon-linux-amd64"
+          curl -fsSL -o "$tmp_dir/SHA256SUMS" "${base_url}/SHA256SUMS"
+          (cd "$tmp_dir" && grep -E '^[0-9a-fA-F]{64} [ *]argon-linux-amd64$' SHA256SUMS | sha256sum -c -)
+          chmod +x "$tmp_dir/argon-linux-amd64"
+          sudo mv "$tmp_dir/argon-linux-amd64" /usr/local/bin/argon
+          argon --version
+          argon doctor
+
+      - name: Seed baseline data and import into Argon
+        run: |
+          set -euo pipefail
+          docker exec -i ci-mongo mongosh --quiet <<'EOF'
+          const seedDb = db.getSiblingDB("app_seed");
+          seedDb.users.insertMany([
+            { _id: "user-1", name: "Alice", role: "member", active: true },
+            { _id: "user-2", name: "Bob", role: "member", active: true },
+            { _id: "user-3", name: "Charlie", role: "legacy", active: false }
+          ]);
+          EOF
+          argon import database \
+            --uri "$MONGODB_URI" \
+            --database app_seed \
+            --project "$ARGON_PROJECT" \
+            --source-quiesced \
+            --yes
+
+      - name: Run migration in watched sandbox and verify diff
+        run: |
+          set -euo pipefail
+          WATCH_PID=""
+          cleanup() {
+            local status=$?
+            if [ -n "$WATCH_PID" ] && kill -0 "$WATCH_PID" 2>/dev/null; then
+              kill -TERM "$WATCH_PID" 2>/dev/null || true
+              wait "$WATCH_PID" 2>/dev/null || true
+            fi
+            if [ "$status" -ne 0 ] && [ -f watch.log ]; then
+              echo "--- argon watch log ---" >&2
+              cat watch.log >&2 || true
+            fi
+          }
+          trap cleanup EXIT
+
+          # --watch starts capture before writing JSON to stdout, then blocks
+          # until SIGINT/SIGTERM; redirect to a file instead of $(...) so the
+          # shell does not hang waiting for stdout EOF.
+          argon sandbox create \
+            -p "$ARGON_PROJECT" \
+            --name ci-check \
+            --ttl 15m \
+            --watch \
+            --actor ci:migration \
+            -o json > sandbox.json 2> watch.log &
+          WATCH_PID=$!
+
+          ready=false
+          for _ in $(seq 1 90); do
+            if jq -e '.name and .connection_string' sandbox.json >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "$WATCH_PID" 2>/dev/null; then
+              echo "argon sandbox create exited before reporting readiness" >&2
+              cat sandbox.json >&2 || true
+              exit 1
+            fi
+            sleep 0.5
+          done
+          if [ "$ready" != "true" ]; then
+            echo "Timed out waiting for watched sandbox to become ready" >&2
+            exit 1
+          fi
+
+          SANDBOX_NAME="$(jq -r '.name' sandbox.json)"
+          SANDBOX_URI="$(jq -r '.connection_string' sandbox.json)"
+          echo "SANDBOX_NAME=$SANDBOX_NAME" >> "$GITHUB_ENV"
+
+          # Example migration against the sandbox database only:
+          #   1. Update user-1 role: member -> admin
+          #   2. Insert user-4
+          #   3. Delete user-3
+          docker exec -i ci-mongo mongosh "$SANDBOX_URI" --quiet <<'EOF'
+          db.users.updateOne({ _id: "user-1" }, { $set: { role: "admin" } });
+          db.users.insertOne({ _id: "user-4", name: "Diana", role: "member", active: true });
+          db.users.deleteOne({ _id: "user-3" });
+          EOF
+
+          # Stop capture cleanly so all events flush to the WAL before diffing.
+          kill -TERM "$WATCH_PID"
+          wait "$WATCH_PID"
+          WATCH_PID=""
+
+          argon diff -p "$ARGON_PROJECT" -b "$SANDBOX_NAME" -o json > diff.json
+
+          if ! jq -e '
+            ((.plan.conflicts // []) | length == 0) and
+            ((.plan.changes // []) | length == 3) and
+            ([(.plan.changes // [])[] | select(
+              .collection == "users" and
+              .document_id == "user-1" and
+              (.delete // false) == false and
+              .before.role == "member" and
+              .document.role == "admin"
+            )] | length == 1) and
+            ([(.plan.changes // [])[] | select(
+              .collection == "users" and
+              .document_id == "user-4" and
+              (.delete // false) == false and
+              (.before == null) and
+              .document.name == "Diana" and
+              .document.role == "member" and
+              .document.active == true
+            )] | length == 1) and
+            ([(.plan.changes // [])[] | select(
+              .collection == "users" and
+              .document_id == "user-3" and
+              .delete == true and
+              .before.name == "Charlie" and
+              (.document == null)
+            )] | length == 1)
+          ' diff.json >/dev/null; then
+            echo "Unexpected diff output:" >&2
+            cat diff.json >&2
+            exit 1
+          fi
+
+      - name: Discard sandbox
+        if: always() && env.SANDBOX_NAME != ''
+        run: argon sandbox discard -p "$ARGON_PROJECT" -b "$SANDBOX_NAME"
