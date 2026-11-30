@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
+the wire proxy (hold a write's ack until the ingester confirms the WAL
+entry — a synchronization barrier, not in-proxy capture).
+
+## [2.13.2] - 2026-11-30
+
 ### Fixed
 
 - Creating a child branch and deleting its parent now serialize through
@@ -20,9 +26,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 together. Parent/child serialization requires updated fork and delete
 writers.
 
-Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
-the wire proxy (hold a write's ack until the ingester confirms the WAL
-entry — a synchronization barrier, not in-proxy capture).
 
 ## [2.13.1] - 2026-11-23
 
