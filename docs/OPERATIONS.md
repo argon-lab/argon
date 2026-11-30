@@ -473,7 +473,8 @@ account. Three-member tests step down the source primary during follow,
 online copy and an open write-back transaction. The version matrix pairs
 6.0.28 and 8.0.38 sources with a 7.0.45 engine and a 7.0.45 source with an
 8.0.38 engine. Atlas is covered in [MongoDB Atlas as a source](#mongodb-atlas-as-a-source);
-sharded sources remain untested.
+sharded sources are unsupported for online import, follow and write-back: the
+source must be a replica set, and a sharded cluster behind mongos is refused.
 
 #### Ordinary apply versus write-back
 
