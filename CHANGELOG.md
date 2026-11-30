@@ -11,6 +11,22 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+## [2.13.2] - 2026-11-30
+
+### Fixed
+
+- Creating a child branch and deleting its parent now serialize through
+  the parent record. A concurrent delete refuses a committed child, and
+  a fork refuses a deleted parent, so a successful fork retains its
+  inherited history. Supplied branch metadata uses the same guard.
+  Deletion and its WAL record commit together before reclamation runs.
+  ([#225](https://github.com/argon-lab/argon/issues/225))
+
+**Upgrading:** update every Argon process that shares a metadata database
+together. Parent/child serialization requires updated fork and delete
+writers.
+
+
 ## [2.13.1] - 2026-11-23
 
 ### Fixed

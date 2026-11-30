@@ -151,6 +151,20 @@ func (s *BranchService) insertBranch(branch *wal.Branch, entry func() *wal.Entry
 				time.Sleep(min(time.Duration(runs)*5*time.Millisecond, 100*time.Millisecond))
 			}
 			runs++
+			if branch.ParentID != "" {
+				// Serialize this child with deletion of its parent. A separate
+				// counter acquires the write conflict without changing the head
+				// or invalidating plans that use the logical mutation version.
+				parent, err := s.collection.UpdateOne(sc,
+					bson.M{"_id": branch.ParentID, "is_deleted": false},
+					bson.M{"$inc": bson.M{"child_fence": 1}})
+				if err != nil {
+					return nil, err
+				}
+				if parent.MatchedCount != 1 {
+					return nil, fmt.Errorf("parent branch not found: %w", mongo.ErrNoDocuments)
+				}
+			}
 			if _, err := s.collection.InsertOne(sc, branch); err != nil {
 				return nil, err
 			}
@@ -513,10 +527,27 @@ func (s *BranchService) deleteBranch(branch *wal.Branch) error {
 		Operation: wal.OpDeleteBranch,
 		Metadata:  map[string]interface{}{"branch_id": branch.ID, "final_lsn": branch.HeadLSN},
 	}
-	if _, err := s.wal.Append(entry); err != nil {
-		return fmt.Errorf("failed to append WAL entry: %w", err)
-	}
-	if _, err := s.collection.UpdateOne(ctx, bson.M{"_id": branch.ID}, bson.M{"$set": bson.M{"is_deleted": true}}); err != nil {
+	if _, err := s.wal.WithTransaction(ctx, func(sc mongo.SessionContext) (interface{}, error) {
+		// Write the parent before counting children. A concurrent fork writes
+		// this same document, so a transaction retry observes either the child
+		// or the completed deletion before it can commit.
+		deleted, err := s.collection.UpdateOne(sc,
+			bson.M{"_id": branch.ID, "is_deleted": false},
+			bson.M{"$set": bson.M{"is_deleted": true}})
+		if err != nil {
+			return nil, err
+		}
+		if deleted.MatchedCount != 1 {
+			return nil, ErrBranchNotFound
+		}
+		if err := s.requireNoChildren(sc, branch); err != nil {
+			return nil, err
+		}
+		if _, err := s.wal.AppendContext(sc, entry); err != nil {
+			return nil, fmt.Errorf("failed to append WAL entry: %w", err)
+		}
+		return nil, nil
+	}); err != nil {
 		return err
 	}
 	if s.onDelete != nil {
@@ -539,7 +570,20 @@ func (s *BranchService) RequireDeletable(branchID string) error {
 		return errors.New("cannot delete main branch")
 	}
 
-	// Check for child branches
+	if err := s.requireNoChildren(ctx, branch); err != nil {
+		return err
+	}
+
+	if s.deleteGuard != nil {
+		if err := s.deleteGuard(branch.ID); err != nil {
+			return fmt.Errorf("cannot delete branch: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (s *BranchService) requireNoChildren(ctx context.Context, branch *wal.Branch) error {
 	childCount, err := s.collection.CountDocuments(ctx, bson.M{
 		"project_id": branch.ProjectID,
 		"parent_id":  branch.ID,
@@ -551,13 +595,6 @@ func (s *BranchService) RequireDeletable(branchID string) error {
 	if childCount > 0 {
 		return errors.New("cannot delete branch with active children")
 	}
-
-	if s.deleteGuard != nil {
-		if err := s.deleteGuard(branch.ID); err != nil {
-			return fmt.Errorf("cannot delete branch: %w", err)
-		}
-	}
-
 	return nil
 }
 
