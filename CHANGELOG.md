@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Deletion and its WAL record commit together before reclamation runs.
   ([#225](https://github.com/argon-lab/argon/issues/225))
 
+**Upgrading:** update every Argon process that shares a metadata database
+together. Parent/child serialization requires updated fork and delete
+writers.
+
 Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
