@@ -147,24 +147,22 @@ jobs:
               .collection == "users" and
               .document_id == "user-1" and
               (.delete // false) == false and
-              .before.role == "member" and
-              .document.role == "admin"
+              .before == {"_id":"user-1","name":"Alice","role":"member","active":true} and
+              .document == {"_id":"user-1","name":"Alice","role":"admin","active":true}
             )] | length == 1) and
             ([(.plan.changes // [])[] | select(
               .collection == "users" and
               .document_id == "user-4" and
               (.delete // false) == false and
-              (.before == null) and
-              .document.name == "Diana" and
-              .document.role == "member" and
-              .document.active == true
+              (has("before") | not) and
+              .document == {"_id":"user-4","name":"Diana","role":"member","active":true}
             )] | length == 1) and
             ([(.plan.changes // [])[] | select(
               .collection == "users" and
               .document_id == "user-3" and
               .delete == true and
-              .before.name == "Charlie" and
-              (.document == null)
+              .before == {"_id":"user-3","name":"Charlie","role":"legacy","active":false} and
+              (has("document") | not)
             )] | length == 1)
           ' diff.json >/dev/null; then
             echo "Unexpected diff output:" >&2

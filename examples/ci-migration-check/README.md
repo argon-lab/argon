@@ -116,14 +116,17 @@ Then update the `jq` assertion against `diff.json` produced by
 - Empty `changes` and `conflicts` arrays in `argon diff -o json` serialize as
   `null`, so guard expressions with `(.plan.changes // [])` and
   `(.plan.conflicts // [])`.
+- Assert **complete `before` / `document` objects** (using `jq` object
+  equality `==`, which is key-order-independent) rather than partial field
+  checks, so unexpected field mutations or extra/missing fields fail the job.
 - Each item in `.plan.changes[]` has `collection`, `document_id`, and
   `document_key` plus operation-specific fields:
-  - **Insert:** `before` is `null` (omitted), `delete` is omitted (`false`),
-    and `document` holds the new document.
+  - **Insert:** `before` is omitted (`has("before") | not`), `delete` is omitted
+    (`false`), and `document` holds the new document.
   - **Update / replace:** both `before` and `document` are objects, and
     `delete` is omitted (`false`).
   - **Delete:** `delete` is `true`, `before` holds the prior document, and
-    `document` is `null` (omitted).
+    `document` is omitted (`has("document") | not`).
 - `document_id` is a plain string for ordinary string `_id` values, a 24-char
   hex string for `ObjectID`, and `doc:<base64url>` for numeric or compound `_id`
   values (use `.document_key` when matching non-string `_id` values directly).
