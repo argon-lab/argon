@@ -472,8 +472,11 @@ keyfile and TLS with a private CA, and a separate engine with a non-root
 account. Three-member tests step down the source primary during follow,
 online copy and an open write-back transaction. The version matrix pairs
 6.0.28 and 8.0.38 sources with a 7.0.45 engine and a 7.0.45 source with an
-8.0.38 engine. Atlas is covered in [MongoDB Atlas as a source](#mongodb-atlas-as-a-source);
-sharded sources remain untested.
+8.0.38 engine. Atlas is covered in [MongoDB Atlas as a source](#mongodb-atlas-as-a-source).
+Sharded sources are not a gap in this matrix: Argon refuses a source that
+answers as a sharded cluster, so online import, follow and write-back are
+[unsupported](#online-the-source-keeps-running), not untested. Only replica-set sources
+reach the tests above.
 
 #### Ordinary apply versus write-back
 
