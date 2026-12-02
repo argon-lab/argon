@@ -127,9 +127,12 @@ Then update the `jq` assertion against `diff.json` produced by
     `delete` is omitted (`false`).
   - **Delete:** `delete` is `true`, `before` holds the prior document, and
     `document` is omitted (`has("document") | not`).
-- `document_id` is a plain string for ordinary string `_id` values, a 24-char
-  hex string for `ObjectID`, and `doc:<base64url>` for numeric or compound `_id`
-  values (use `.document_key` when matching non-string `_id` values directly).
+- Ordinary non-empty string `_id` values stay as they are in `document_id`, and
+  `ObjectID` values are formatted as 24-character hex. Every other `_id` (such
+  as numeric or compound IDs, an empty string, or strings that look like a
+  24-character `ObjectID` hex or start with `{` or `~argon:bson:`) becomes
+  `~argon:bson:<base64url>`. Match `.document_key` (or the complete
+  `.document` / `.before` objects) directly for those cases.
 
 ## Optional: Install via npm (`argonctl`)
 
