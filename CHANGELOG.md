@@ -11,6 +11,18 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Security
+
+- The embedded console now uses react-router 7.18.5, which fixes
+  GHSA-2rq8-3rm6-2w8f, GHSA-mjj8-rxh9-q8f5 and GHSA-qhgm-jj2j-75wj. The
+  console is a client-side app with no server rendering, but the
+  dependency audit refuses any advisory that reaches a production install.
+
+### Changed
+
+- `README.md` and `docs/OPERATIONS.md` now say sharded sources are
+  unsupported (refused), not untested. Thanks @arpitgoswami (#239).
+
 ## [2.13.2] - 2026-11-30
 
 ### Fixed
