@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -25,23 +26,30 @@ func reviewGet(r http.Handler, path string) *httptest.ResponseRecorder {
 	return rec
 }
 
+// consoleScriptRe finds the hashed bundle name in the embedded index page, so
+// these tests keep working after the console is rebuilt.
+var consoleScriptRe = regexp.MustCompile(`src="\./assets/(index-[^"]+\.js)"`)
+
 // Passing guards: the root console is unchanged for existing users.
 func TestReviewRootConsoleUnchanged(t *testing.T) {
 	r := reviewRouter(Options{})
+	m := consoleScriptRe.FindStringSubmatch(reviewGet(r, "/").Body.String())
+	require.Len(t, m, 2, "embedded index.html names no console script")
+	script := m[1]
 	for _, p := range []string{"/", "/p/shop", "/p/shop/b/main", "/p/shop/merges/abc"} {
 		rec := reviewGet(r, p)
 		require.Equal(t, http.StatusOK, rec.Code, p)
 		assert.Contains(t, rec.Body.String(), `<base href="/">`, p)
 		assert.Contains(t, rec.Body.String(), `src="./assets/`, p)
 	}
-	rec := reviewGet(r, "/assets/index-nZ0jnZDD.js")
+	rec := reviewGet(r, "/assets/"+script)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Header().Get("Content-Type"), "javascript")
 	assert.Equal(t, "public, max-age=31536000, immutable", rec.Header().Get("Cache-Control"))
 	assert.Equal(t, http.StatusOK, reviewGet(r, "/api/v1/meta").Code)
 
 	b := reviewRouter(Options{BasePath: "/p/acme"})
-	rec = reviewGet(b, "/p/acme/assets/index-nZ0jnZDD.js")
+	rec = reviewGet(b, "/p/acme/assets/"+script)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Header().Get("Content-Type"), "javascript")
 	assert.Contains(t, reviewGet(b, "/p/acme/api/v1/meta").Body.String(), `"meta"`)
