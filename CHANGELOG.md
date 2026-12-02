@@ -11,17 +11,32 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+## [2.13.3] - 2026-12-02
+
 ### Security
 
 - The embedded console now uses react-router 7.18.5, which fixes
   GHSA-2rq8-3rm6-2w8f, GHSA-mjj8-rxh9-q8f5 and GHSA-qhgm-jj2j-75wj. The
   console is a client-side app with no server rendering, but the
-  dependency audit refuses any advisory that reaches a production install.
+  dependency audit refuses any advisory that reaches a production install
+  ([#240](https://github.com/argon-lab/argon/pull/240)).
+
+### Added
+
+- `examples/ci-migration-check/`: a GitHub Actions workflow that runs a
+  data migration in a sandbox, checks the exact `argon diff -o json`
+  result, and discards the sandbox. Thanks @isyanpcr
+  ([#234](https://github.com/argon-lab/argon/pull/234)).
 
 ### Changed
 
 - `README.md` and `docs/OPERATIONS.md` now say sharded sources are
-  unsupported (refused), not untested. Thanks @arpitgoswami (#239).
+  unsupported (refused), not untested. Thanks @arpitgoswami
+  ([#239](https://github.com/argon-lab/argon/pull/239)).
+
+Engine, CLI, REST and MCP behavior are unchanged from 2.13.2, so
+processes that share a metadata database can be upgraded one at a time.
+
 
 ## [2.13.2] - 2026-11-30
 
