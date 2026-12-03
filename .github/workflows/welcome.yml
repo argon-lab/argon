@@ -1,96 +1,101 @@
 name: Welcome
 
-# Greets people on their first issue and first pull request, and thanks them
-# when their first pull request merges.
+# Greets people on their first issue. When a pull request from outside the
+# team merges, thanks the author if it is their first merged pull request and
+# asks the website to refresh its contributors list.
 #
-# pull_request_target is used so the job can comment on pull requests from
-# forks. It is safe here because the job never checks out or runs the pull
-# request's code: it only calls the GitHub API with values passed through
-# the environment.
+# Merges are handled on the push to master that every merge makes, not on
+# pull_request_target: GitHub blocks pull_request_target on public
+# repositories by default since 2 December 2026. A push runs this file from
+# master. Nothing here checks out or runs pull request code; the jobs only
+# call the GitHub API with values passed through the environment.
 on:
   issues:
     types: [opened]
-  pull_request_target:
-    types: [opened, closed]
+  push:
+    branches: [master]
 
 permissions: {}
 
-concurrency:
-  group: welcome-${{ github.event.issue.number || github.event.pull_request.number }}-${{ github.event.action }}
-  cancel-in-progress: false
-
 jobs:
-  welcome:
-    name: Welcome a first-time contributor
+  issue:
+    name: Welcome a first-time issue author
     runs-on: ubuntu-latest
     if: >-
       github.repository == 'argon-lab/argon' &&
-      (github.event.issue.user.type || github.event.pull_request.user.type) == 'User' &&
+      github.event_name == 'issues' &&
+      github.event.issue.user.type == 'User' &&
       !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'),
-        github.event.issue.author_association || github.event.pull_request.author_association)
+        github.event.issue.author_association)
     permissions:
       issues: write
-      pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      AUTHOR: ${{ github.event.issue.user.login || github.event.pull_request.user.login }}
-      NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-      EVENT: ${{ github.event_name }}
-      ACTION: ${{ github.event.action }}
-      MERGED: ${{ github.event.pull_request.merged }}
+      AUTHOR: ${{ github.event.issue.user.login }}
+      NUMBER: ${{ github.event.issue.number }}
     steps:
-      - name: Comment if this is the author's first
+      - name: Comment if this is the author's first issue
         run: |
           set -euo pipefail
-
-          count() {
-            gh api -X GET search/issues -f q="repo:$GH_REPO author:$AUTHOR $1" --jq .total_count
-          }
-
-          if [ "$EVENT" = issues ]; then
-            [ "$(count 'is:issue')" -le 1 ] || exit 0
-            gh issue comment "$NUMBER" --body "Thanks for opening your first issue here, @$AUTHOR.
+          count=$(gh api -X GET search/issues -f q="repo:$GH_REPO author:$AUTHOR is:issue" --jq .total_count)
+          [ "$count" -le 1 ] || exit 0
+          gh issue comment "$NUMBER" --body "Thanks for opening your first issue here, @$AUTHOR.
 
           A maintainer will reply within a few days. If this is a bug, the exact \`argon\` version, MongoDB version and the commands you ran make it much faster to reproduce.
 
           Want to fix it yourself? Say so here and we will help you find the right place in the code. [CONTRIBUTING.md](https://github.com/$GH_REPO/blob/master/CONTRIBUTING.md#your-first-contribution) has the setup."
-          elif [ "$ACTION" = opened ]; then
-            [ "$(count 'is:pr')" -le 1 ] || exit 0
-            gh pr comment "$NUMBER" --body "Thanks for your first pull request to Argon, @$AUTHOR.
 
-          CI needs a maintainer's approval before it runs on a first contribution, so the checks may sit idle for a little while. A maintainer will review within a few days. If a check fails and the log is not clear, ask here and we will help."
-          elif [ "$MERGED" = true ]; then
-            [ "$(count 'is:pr is:merged')" -le 1 ] || exit 0
-            gh pr comment "$NUMBER" --body "Merged. Thank you, @$AUTHOR, and welcome to the Argon contributors.
+  merged:
+    name: Thank the author and refresh the website
+    runs-on: ubuntu-latest
+    if: github.repository == 'argon-lab/argon' && github.event_name == 'push'
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
+      SHAS: ${{ join(github.event.commits.*.id, ' ') }}
+    steps:
+      - name: Find merged outside pull requests in this push
+        run: |
+          set -euo pipefail
+          : > "$RUNNER_TEMP/outside"
+          for sha in $SHAS; do
+            # The pull request a commit came from; empty for a direct push.
+            gh api "repos/$GH_REPO/commits/$sha/pulls" \
+              --jq '.[] | select(.merged_at != null and .base.ref == "master")
+                    | [.number, .user.login, .user.type, .author_association] | @tsv' |
+            while IFS=$'\t' read -r number author type association; do
+              case "$type:$association" in
+                User:OWNER | User:MEMBER | User:COLLABORATOR | Bot:* ) continue ;;
+              esac
+              echo "#$number by $author merged"
+              echo "$author" >> "$RUNNER_TEMP/outside"
+              # Count merged pull requests from the list, not search, which
+              # can lag behind a merge by minutes.
+              merged=$(gh api --paginate "repos/$GH_REPO/pulls?state=closed&per_page=100" \
+                --jq "[.[] | select(.user.login == \"$author\" and .merged_at != null)] | length" |
+                awk '{ total += $1 } END { print total + 0 }')
+              if [ "$merged" -eq 1 ]; then
+                gh pr comment "$number" --body "Merged. Thank you, @$author, and welcome to the Argon contributors.
 
-          Your change will be credited by name in the next release notes, you now appear in the [contributors list](https://github.com/$GH_REPO#contributors), and you will be listed on [argonlabs.tech](https://argonlabs.tech/about#contributors) with the release it ships in.
+          Your change will be credited by name in the next release notes, you now appear in the [contributors list](https://github.com/$GH_REPO#contributors), and you will be listed on [argonlabs.tech](https://argonlabs.tech/about#contributors).
 
           If you would like to keep going, issues labelled [good first issue](https://github.com/$GH_REPO/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and [help wanted](https://github.com/$GH_REPO/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) are open for anyone to claim."
-          fi
+              fi
+            done
+          done
+          [ -s "$RUNNER_TEMP/outside" ] || { echo "No outside pull request in this push."; exit 0; }
 
-  # The website lists outside contributors with what they shipped. Tell it
-  # the moment a pull request merges so the list is rebuilt at once. Without
-  # the secret this is skipped and the website's hourly run picks it up.
-  notify-website:
-    name: Ask the website to refresh its contributors list
-    runs-on: ubuntu-latest
-    if: >-
-      github.repository == 'argon-lab/argon' &&
-      github.event_name == 'pull_request_target' &&
-      github.event.action == 'closed' &&
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.user.type == 'User' &&
-      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'),
-        github.event.pull_request.author_association)
-    permissions: {}
-    env:
-      GH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
-    steps:
-      - name: Send the refresh event
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "WEBSITE_DISPATCH_TOKEN is not set; the hourly run will pick this up."
+          # The website lists outside contributors; tell it at once instead of
+          # waiting for its scheduled run, which GitHub starts only a few
+          # times a day.
+          if [ -z "$WEBSITE_DISPATCH_TOKEN" ]; then
+            echo "WEBSITE_DISPATCH_TOKEN is not set; the website's scheduled run will pick this up."
             exit 0
           fi
-          gh api -X POST repos/jakezwang/argon-website/dispatches -f event_type=contributors
+          GH_TOKEN="$WEBSITE_DISPATCH_TOKEN" gh api -X POST repos/jakezwang/argon-website/dispatches -f event_type=contributors
+          echo "Asked the website to refresh its contributors list."

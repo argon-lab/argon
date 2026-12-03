@@ -332,12 +332,12 @@ model, stated honestly: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Thank you to everyone who has made Argon better.
 
 <a href="https://argonlabs.tech/about#contributors">
-  <img src="https://argonlabs.tech/contributors.svg" alt="Argon contributors" height="64">
+  <img src="https://argonlabs.tech/contributors.svg" alt="Argon contributors">
 </a>
 
-What each person shipped, and the release it shipped in, is listed at
-[argonlabs.tech/about#contributors](https://argonlabs.tech/about#contributors).
-Every release also names its new contributors in the
+Everyone is also listed by name at
+[argonlabs.tech/about#contributors](https://argonlabs.tech/about#contributors),
+and each release names its new contributors in the
 [release notes](https://github.com/argon-lab/argon/releases).
 
 New here? Start with a
