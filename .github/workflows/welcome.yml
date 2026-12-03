@@ -64,14 +64,14 @@ jobs:
             [ "$(count 'is:pr is:merged')" -le 1 ] || exit 0
             gh pr comment "$NUMBER" --body "Merged. Thank you, @$AUTHOR, and welcome to the Argon contributors.
 
-          Your change will be credited by name in the next release notes, you now appear in the [contributors list](https://github.com/$GH_REPO#contributors), and you will be listed on [argonlabs.tech](https://argonlabs.tech/about#contributors) with the release it ships in.
+          Your change will be credited by name in the next release notes, you now appear in the [contributors list](https://github.com/$GH_REPO#contributors), and you will be listed on [argonlabs.tech](https://argonlabs.tech/about#contributors).
 
           If you would like to keep going, issues labelled [good first issue](https://github.com/$GH_REPO/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and [help wanted](https://github.com/$GH_REPO/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) are open for anyone to claim."
           fi
 
-  # The website lists outside contributors with what they shipped. Tell it
-  # the moment a pull request merges so the list is rebuilt at once. Without
-  # the secret this is skipped and the website's hourly run picks it up.
+  # The website lists outside contributors. Tell it the moment a pull
+  # request merges so the list is rebuilt at once. Without the secret this is
+  # skipped and the website's scheduled run picks it up later.
   notify-website:
     name: Ask the website to refresh its contributors list
     runs-on: ubuntu-latest
@@ -90,7 +90,7 @@ jobs:
       - name: Send the refresh event
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "WEBSITE_DISPATCH_TOKEN is not set; the hourly run will pick this up."
+            echo "WEBSITE_DISPATCH_TOKEN is not set; the website's scheduled run will pick this up."
             exit 0
           fi
           gh api -X POST repos/jakezwang/argon-website/dispatches -f event_type=contributors
