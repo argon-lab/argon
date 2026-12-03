@@ -11,6 +11,14 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Changed
+
+- `argon import status` supports `-o table|json` and reports the `importing`
+  flag, including unfinished imports hidden from ordinary project listings.
+  Text output uses the command's output writer and points to `import cleanup`
+  for unfinished imports, after stopping the original importer.
+  ([#242](https://github.com/argon-lab/argon/issues/242))
+
 ## [2.13.3] - 2026-12-02
 
 ### Security
