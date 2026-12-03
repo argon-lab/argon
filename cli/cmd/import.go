@@ -337,19 +337,31 @@ Only unpublished import data is removed; completed projects are refused.`,
 	},
 }
 
-// importStatusCmd shows the status of import operations
+type importStatusReport struct {
+	Project     string    `json:"project"`
+	ProjectID   string    `json:"project_id"`
+	BranchID    string    `json:"branch_id"`
+	CreatedAt   time.Time `json:"created_at"`
+	EarliestLSN int64     `json:"earliest_lsn"`
+	LatestLSN   int64     `json:"latest_lsn"`
+	EntryCount  int       `json:"entry_count"`
+	Importing   bool      `json:"importing"`
+}
+
+// importStatusCmd shows project and main-branch metadata, including unfinished imports.
 var importStatusCmd = &cobra.Command{
 	Use:   "status",
 	Short: "Show status of import operations",
-	Long: `Show the status of recent import operations.
+	Long: `Show a project's IDs, creation time, main-branch WAL range and entry
+count, and whether an import is unfinished. Projects created without an import
+also report importing=false.
 
-This command shows information about completed imports including:
-- Projects created from imports
-- Import statistics and performance
-- WAL state after import
+An unfinished import may still be running. Stop the original importer before
+using "argon import cleanup" to remove it. If main has not been recorded yet,
+the branch ID is empty and the WAL range and entry count are zero.
 
 Example:
-  argon import status --project "imported-myapp"`,
+  argon import status --project "imported-myapp" -o json`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		// Get flags
 		projectName, _ := cmd.Flags().GetString("project")
@@ -365,30 +377,45 @@ Example:
 		}
 
 		// Get project info
-		project, err := services.Projects.GetProjectByName(projectName)
+		project, err := services.Projects.GetProjectForImportStatus(cmd.Context(), projectName)
 		if err != nil {
 			return fmt.Errorf("failed to get project '%s': %w", projectName, err)
 		}
 
-		// Get main branch
-		branch, err := services.Branches.GetBranch(project.ID, "main")
-		if err != nil {
-			return fmt.Errorf("failed to get main branch: %w", err)
+		report := importStatusReport{
+			Project: project.Name, ProjectID: project.ID,
+			CreatedAt: project.CreatedAt, Importing: project.Importing,
 		}
 
-		// Get time travel info for status
-		info, err := services.TimeTravel.GetTimeTravelInfo(branch)
-		if err != nil {
-			return fmt.Errorf("failed to get time travel info: %w", err)
+		// An import reserves its name before it creates and records main.
+		if !project.Importing || project.MainBranchID != "" {
+			branch, err := services.Branches.GetBranch(project.ID, "main")
+			if err != nil {
+				return fmt.Errorf("failed to get main branch: %w", err)
+			}
+			info, err := services.TimeTravel.GetTimeTravelInfo(branch)
+			if err != nil {
+				return fmt.Errorf("failed to get time travel info: %w", err)
+			}
+			report.BranchID = branch.ID
+			report.EarliestLSN, report.LatestLSN = info.EarliestLSN, info.LatestLSN
+			report.EntryCount = info.EntryCount
 		}
 
-		// Print status
-		fmt.Printf("📊 Import Status for Project '%s'\n", projectName)
-		fmt.Printf("   Project ID: %s\n", project.ID)
-		fmt.Printf("   Branch ID: %s\n", branch.ID)
-		fmt.Printf("   Created: %s\n", project.CreatedAt.Format(time.RFC3339))
-		fmt.Printf("   WAL Range: LSN %d - %d\n", info.EarliestLSN, info.LatestLSN)
-		fmt.Printf("   Total Entries: %d\n", info.EntryCount)
+		if jsonOutput(cmd) {
+			return writeJSON(cmd, report)
+		}
+		out := cmd.OutOrStdout()
+		fmt.Fprintf(out, "Import Status for Project '%s'\n", report.Project)
+		fmt.Fprintf(out, "   Project ID: %s\n", report.ProjectID)
+		fmt.Fprintf(out, "   Branch ID: %s\n", report.BranchID)
+		fmt.Fprintf(out, "   Created: %s\n", report.CreatedAt.Format(time.RFC3339))
+		fmt.Fprintf(out, "   WAL Range: LSN %d - %d\n", report.EarliestLSN, report.LatestLSN)
+		fmt.Fprintf(out, "   Total Entries: %d\n", report.EntryCount)
+		fmt.Fprintf(out, "   Importing: %t\n", report.Importing)
+		if report.Importing {
+			fmt.Fprintf(out, "Stop the original importer before removing this unfinished import with: argon import cleanup -p %s --yes\n", report.Project)
+		}
 
 		return nil
 	},
@@ -426,6 +453,7 @@ func init() {
 
 	// Status command flags
 	importStatusCmd.Flags().StringP("project", "p", "", "Project name to check status (required)")
+	importStatusCmd.Flags().StringP("output", "o", "table", "Output format: table, json")
 	_ = importStatusCmd.MarkFlagRequired("project")
 	importCleanupCmd.Flags().StringP("project", "p", "", "Unfinished import project name")
 	importCleanupCmd.Flags().Bool("yes", false, "Confirm the original importer is stopped and remove its unfinished data")

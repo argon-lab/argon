@@ -56,8 +56,14 @@ argon import database --uri U --database D --project P --online [--follow [--all
 argon import database --uri U --database D --project P --source-quiesced [--yes]
 argon import database --uri U --database D --project P --dry-run
 argon import cleanup --project P --yes   # only after stopping a crashed importer
-argon import status -p P
+argon import status -p P [-o table|json]
 ```
+
+`import status` reports the project and main-branch IDs, creation time, WAL
+LSN range, entry count and `importing` flag. JSON includes `importing` even
+when it is false. An unfinished import may still be running; stop the original
+importer before using `import cleanup`. Before the import records its main
+branch, `branch_id` is empty and the WAL range and entry count are zero.
 
 Imports auto-snapshot, so reads never replay the whole import. A real import
 needs one of two flags, and `--yes` replaces neither:

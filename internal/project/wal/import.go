@@ -14,6 +14,19 @@ import (
 
 const projectCollectionName = "wal_projects"
 
+// GetProjectForImportStatus includes unpublished imports, which ordinary project
+// lookups hide until CompleteImport publishes them.
+func (s *ProjectService) GetProjectForImportStatus(ctx context.Context, name string) (*wal.Project, error) {
+	var project wal.Project
+	if err := s.collection.FindOne(ctx, bson.M{"name": name}).Decode(&project); err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return nil, wal.ErrProjectNotFound
+		}
+		return nil, err
+	}
+	return &project, nil
+}
+
 // CheckImportTarget checks for a published project without creating any metadata.
 // BeginImport still reserves the name and detects concurrent or unpublished imports.
 func CheckImportTarget(ctx context.Context, db *mongo.Database, name string) error {
