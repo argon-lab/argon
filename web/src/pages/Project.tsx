@@ -107,6 +107,10 @@ function Sandboxes({
       api.createSandbox(project, { from, ttl_minutes: Number(mins) || 60 }),
     onSuccess: refresh,
   });
+  const copy = useMutation({
+    mutationFn: (connection: string) =>
+      navigator.clipboard.writeText(connection),
+  });
   const act = useMutation({
     mutationFn: async ({
       verb,
@@ -167,31 +171,52 @@ function Sandboxes({
                   )}
                 </td>
                 <td className="py-2">
-                  {!readOnly && (
+                  {(s.connection_string || !readOnly) && (
                     <span className="flex flex-wrap justify-end gap-2">
-                      <Button
-                        onClick={() =>
-                          act.mutate({ verb: "extend", name: s.branch.name })
-                        }
-                        title={`extend by ${mins} minutes`}
-                      >
-                        extend
-                      </Button>
-                      <Button
-                        onClick={() =>
-                          act.mutate({ verb: "keep", name: s.branch.name })
-                        }
-                      >
-                        keep
-                      </Button>
-                      <ConfirmButton
-                        tone="danger"
-                        onConfirm={() =>
-                          act.mutate({ verb: "discard", name: s.branch.name })
-                        }
-                      >
-                        discard
-                      </ConfirmButton>
+                      {s.connection_string && (
+                        <Button
+                          onClick={() => copy.mutate(s.connection_string!)}
+                          title={`Copy connection string for ${s.branch.name}`}
+                        >
+                          copy
+                          <span className="sr-only">
+                            {` connection string for ${s.branch.name}`}
+                          </span>
+                        </Button>
+                      )}
+                      {!readOnly && (
+                        <>
+                          <Button
+                            onClick={() =>
+                              act.mutate({
+                                verb: "extend",
+                                name: s.branch.name,
+                              })
+                            }
+                            title={`extend by ${mins} minutes`}
+                          >
+                            extend
+                          </Button>
+                          <Button
+                            onClick={() =>
+                              act.mutate({ verb: "keep", name: s.branch.name })
+                            }
+                          >
+                            keep
+                          </Button>
+                          <ConfirmButton
+                            tone="danger"
+                            onConfirm={() =>
+                              act.mutate({
+                                verb: "discard",
+                                name: s.branch.name,
+                              })
+                            }
+                          >
+                            discard
+                          </ConfirmButton>
+                        </>
+                      )}
                     </span>
                   )}
                 </td>
@@ -199,6 +224,11 @@ function Sandboxes({
             ))}
           </tbody>
         </table>
+      )}
+      {copy.isError && (
+        <div role="alert">
+          <ErrorNote error="Couldn't copy the connection string. Use HTTPS or localhost and allow clipboard access." />
+        </div>
       )}
       {act.isError && <ErrorNote error={act.error} />}
       {!readOnly && (
