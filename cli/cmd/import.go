@@ -383,7 +383,7 @@ Example:
 		}
 
 		report := importStatusReport{
-			Project: project.Name, ProjectID: project.ID, BranchID: project.MainBranchID,
+			Project: project.Name, ProjectID: project.ID,
 			CreatedAt: project.CreatedAt, Importing: project.Importing,
 		}
 

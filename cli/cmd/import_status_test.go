@@ -112,9 +112,13 @@ func TestCLIImportStatusOutput(t *testing.T) {
 			if !hasEarliest || !hasLatest || earliest < 0 || latest < earliest || (tc.entries > 0 && earliest == 0) {
 				t.Errorf("invalid WAL range: %v", report)
 			}
+			if tc.branchID == "" && (earliest != 0 || latest != 0) {
+				t.Errorf("reservation without main must have a zero WAL range: %v", report)
+			}
 
 			var out bytes.Buffer
 			command := &cobra.Command{Use: "status"}
+			command.SetContext(ctx)
 			command.Flags().String("project", tc.name, "")
 			command.Flags().String("output", "table", "")
 			command.SetOut(&out)
@@ -129,6 +133,12 @@ func TestCLIImportStatusOutput(t *testing.T) {
 			}
 			if strings.Contains(out.String(), "argon import cleanup") != tc.importing {
 				t.Errorf("unexpected cleanup advice: %q", out.String())
+			}
+			if tc.importing && !strings.Contains(out.String(), "Stop the original importer before") {
+				t.Errorf("cleanup advice must require stopping the importer first: %q", out.String())
+			}
+			if !strings.HasPrefix(out.String(), "Import Status for Project '"+tc.name+"'\n") {
+				t.Errorf("unexpected status heading: %q", out.String())
 			}
 		})
 	}
