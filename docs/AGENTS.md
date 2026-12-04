@@ -126,6 +126,105 @@ argon merge apply <plan-id>          # after you have read the plan
 offers only the three read-only tools. A withheld tool is neither listed nor
 callable.
 
+### Cursor, Claude Desktop, VS Code and Codex
+
+Claude Code is registered with `claude mcp add` as shown above. These clients
+read a config file instead. Each snippet starts `argon mcp` and sets
+`MONGODB_URI`. Install Argon first (`brew install argon-lab/tap/argonctl` or
+`npm install -g argonctl --allow-scripts=argonctl`) so `argon` is on the
+`PATH`. A GUI client may not inherit a shell `PATH`; if it cannot start the
+server, set `command` to the absolute path from `which argon`.
+
+Put `--read-only` or `--disable-tools argon_merge_apply` in `args` after
+`mcp`:
+
+```json
+"args": ["mcp", "--disable-tools", "argon_merge_apply"]
+```
+
+```json
+"args": ["mcp", "--read-only"]
+```
+
+Restart the client after saving the file.
+
+#### Cursor
+
+Project: `.cursor/mcp.json`. User-wide: `~/.cursor/mcp.json`.
+
+```json
+{
+  "mcpServers": {
+    "argon": {
+      "command": "argon",
+      "args": ["mcp"],
+      "env": {
+        "MONGODB_URI": "mongodb://localhost:27017/?replicaSet=rs0"
+      }
+    }
+  }
+}
+```
+
+#### Claude Desktop
+
+`claude_desktop_config.json` lives at
+`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS
+and `%APPDATA%\Claude\claude_desktop_config.json` on Windows. Settings →
+Developer → Edit Config opens it.
+
+```json
+{
+  "mcpServers": {
+    "argon": {
+      "command": "argon",
+      "args": ["mcp"],
+      "env": {
+        "MONGODB_URI": "mongodb://localhost:27017/?replicaSet=rs0"
+      }
+    }
+  }
+}
+```
+
+#### VS Code
+
+Workspace: `.vscode/mcp.json`. The file uses a top-level `servers` object
+(not `mcpServers`):
+
+```json
+{
+  "servers": {
+    "argon": {
+      "type": "stdio",
+      "command": "argon",
+      "args": ["mcp"],
+      "env": {
+        "MONGODB_URI": "mongodb://localhost:27017/?replicaSet=rs0"
+      }
+    }
+  }
+}
+```
+
+Current VS Code Copilot also reads a workspace-root `.mcp.json` or the user
+`~/.copilot/mcp-config.json` with a top-level `mcpServers` object in the
+same shape as the Cursor snippet.
+
+#### Codex
+
+User-wide: `~/.codex/config.toml`. Project: `.codex/config.toml`.
+
+```toml
+[mcp_servers.argon]
+command = "argon"
+args = ["mcp"]
+env = { "MONGODB_URI" = "mongodb://localhost:27017/?replicaSet=rs0" }
+```
+
+The same `args` forms as above work here, for example
+`args = ["mcp", "--disable-tools", "argon_merge_apply"]`.
+
 Online import, the `argon source` commands and CLI write-back are available
 by default. The experimental options `--auto-resync` and
 `--enable-source-images` are off by default and each requires
