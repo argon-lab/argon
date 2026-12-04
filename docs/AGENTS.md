@@ -132,7 +132,12 @@ Claude Code is registered with `claude mcp add` as shown above. These clients
 read a config file instead. Each snippet starts `argon mcp` and sets
 `MONGODB_URI`. Replace the `mongodb://localhost:27017/?replicaSet=rs0` value
 with the URI of your MongoDB replica set; that localhost URI is only a local
-default. Install Argon first (`brew install argon-lab/tap/argonctl` or
+default. A URI for an authenticated deployment can contain credentials. Do
+not commit that value in a project file (`.cursor/mcp.json`,
+`.vscode/mcp.json` or `.codex/config.toml`). Put it in a user-level file
+instead: `~/.cursor/mcp.json`, `~/.codex/config.toml`, the Claude Desktop
+config, or `$COPILOT_HOME/mcp-config.json`. Install Argon first
+(`brew install argon-lab/tap/argonctl` or
 `npm install -g argonctl --allow-scripts=argonctl`) so `argon` is on the
 `PATH`. A GUI client may not inherit a shell `PATH`; if it cannot start the
 server, set `command` to the absolute path from `which argon`.
