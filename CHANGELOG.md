@@ -13,6 +13,9 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- `docs/CLI.md` now explains how to install bash, zsh and fish shell
+  completion ([#76](https://github.com/argon-lab/argon/issues/76)).
+
 - The console's sandbox list has a Copy button when a connection string is
   available, including in read-only mode.
   ([#197](https://github.com/argon-lab/argon/issues/197))
