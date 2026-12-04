@@ -13,6 +13,10 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- The console's sandbox list has a Copy button when a connection string is
+  available, including in read-only mode.
+  ([#197](https://github.com/argon-lab/argon/issues/197))
+
 - `argon import status` supports `-o table|json` and reports the `importing`
   flag, including unfinished imports hidden from ordinary project listings.
   Text output uses the command's output writer and points to `import cleanup`
