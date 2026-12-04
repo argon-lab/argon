@@ -425,6 +425,66 @@ argon status                        health and capture checks
 argon metrics [-o json]             branches, sandboxes, checkouts and newest LSN per project
 ```
 
+## Shell completion
+
+Generate and install completion for the shells below. Restart the shell or
+source the generated file after installing it, then try `argon <Tab>` or
+`argon branches <Tab>`.
+
+### Bash
+
+With [bash-completion](https://github.com/scop/bash-completion) installed, put
+the script in its user completion directory:
+
+```bash
+mkdir -p ~/.local/share/bash-completion/completions
+argon completion bash > ~/.local/share/bash-completion/completions/argon
+```
+
+On macOS with Homebrew bash-completion, use this directory instead:
+
+```bash
+argon completion bash > "$(brew --prefix)/etc/bash_completion.d/argon"
+```
+
+For the current shell only:
+
+```bash
+source <(argon completion bash)
+```
+
+### Zsh
+
+```zsh
+mkdir -p ~/.zsh/completions
+argon completion zsh > ~/.zsh/completions/_argon
+```
+
+Add the directory to `fpath` before `compinit` in `~/.zshrc` (and keep the
+`compinit` line if it is already present):
+
+```zsh
+fpath=(~/.zsh/completions $fpath)
+autoload -Uz compinit
+compinit
+```
+
+For the current shell only, after `compinit` has run:
+
+```zsh
+source <(argon completion zsh)
+```
+
+### Fish
+
+```fish
+mkdir -p ~/.config/fish/completions
+argon completion fish > ~/.config/fish/completions/argon.fish
+```
+
+The current shell can load it immediately with
+`source ~/.config/fish/completions/argon.fish`.
+
 ## Readiness and scripting
 
 ```bash
