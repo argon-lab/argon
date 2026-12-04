@@ -130,7 +130,9 @@ callable.
 
 Claude Code is registered with `claude mcp add` as shown above. These clients
 read a config file instead. Each snippet starts `argon mcp` and sets
-`MONGODB_URI`. Install Argon first (`brew install argon-lab/tap/argonctl` or
+`MONGODB_URI`. Replace the `mongodb://localhost:27017/?replicaSet=rs0` value
+with the URI of your MongoDB replica set; that localhost URI is only a local
+default. Install Argon first (`brew install argon-lab/tap/argonctl` or
 `npm install -g argonctl --allow-scripts=argonctl`) so `argon` is on the
 `PATH`. A GUI client may not inherit a shell `PATH`; if it cannot start the
 server, set `command` to the absolute path from `which argon`.
@@ -208,8 +210,9 @@ Workspace: `.vscode/mcp.json`. The file uses a top-level `servers` object
 ```
 
 Current VS Code Copilot also reads a workspace-root `.mcp.json` or the user
-`~/.copilot/mcp-config.json` with a top-level `mcpServers` object in the
-same shape as the Cursor snippet.
+file `$COPILOT_HOME/mcp-config.json` (`~/.copilot/mcp-config.json` when
+`COPILOT_HOME` is unset) with a top-level `mcpServers` object in the same
+shape as the Cursor snippet.
 
 #### Codex
 
