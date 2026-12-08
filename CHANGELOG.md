@@ -11,6 +11,13 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Added
+
+- The MCP server has an `argon_project_list` tool (read-only) that returns the
+  projects, as `GET /api/v1/projects` does, so an agent that was not told a
+  project name can find it.
+  ([#255](https://github.com/argon-lab/argon/issues/255))
+
 ### Changed
 
 - The console's sandbox list has a Copy button when a connection string is

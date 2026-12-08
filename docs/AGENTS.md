@@ -109,7 +109,7 @@ could by then be outside MongoDB's snapshot history, and that `diff` reported
 the history as incomplete.
 
 Every tool declares how it behaves (MCP tool annotations): `argon_branch_list`,
-`argon_diff` and `argon_pin_list` are read-only; `argon_merge_apply`,
+`argon_diff`, `argon_pin_list` and `argon_project_list` are read-only; `argon_merge_apply`,
 `argon_undo` and `argon_sandbox_discard` are marked destructive, so clients
 that ask before destructive calls will ask before those.
 
