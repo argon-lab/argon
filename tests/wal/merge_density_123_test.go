@@ -26,7 +26,7 @@ func TestMergeDensity(t *testing.T) {
 	}
 	densitySpec := os.Getenv("ARGON_MERGE_DENSITY_PERCENT")
 	if densitySpec == "" {
-		densitySpec = "1,10,25,50,75,100"
+		densitySpec = "1,10,15,20,25,30,40,50,75,100"
 	}
 	for _, field := range strings.Split(spec, ",") {
 		count, err := strconv.Atoi(strings.TrimSpace(field))
@@ -38,10 +38,10 @@ func TestMergeDensity(t *testing.T) {
 			sourceName := fmt.Sprintf("argon_density_src_%d", time.Now().UnixNano())
 			source := setupTestSourceDB(t, sourceName)
 			payload := strings.Repeat("x", 128)
-			document := func(i int, changed bool) bson.M {
+			document := func(i, remainingUpdates int) bson.M {
 				n := i
-				if changed {
-					n = -i - 1
+				if remainingUpdates > 0 {
+					n = -i - remainingUpdates
 				}
 				return bson.M{"_id": fmt.Sprintf("doc-%09d", i), "n": int32(n), "payload": payload}
 			}
@@ -50,7 +50,7 @@ func TestMergeDensity(t *testing.T) {
 			for start := 0; start < count; start += batchSize {
 				batch := make([]interface{}, 0, batchSize)
 				for i := start; i < min(start+batchSize, count); i++ {
-					batch = append(batch, document(i, false))
+					batch = append(batch, document(i, 0))
 				}
 				_, err := source.Collection("items").InsertMany(ctx, batch)
 				require.NoError(t, err)
@@ -75,45 +75,55 @@ func TestMergeDensity(t *testing.T) {
 				require.NoError(t, err)
 				require.GreaterOrEqual(t, percent, 1)
 				require.LessOrEqual(t, percent, 100)
-				t.Run(fmt.Sprintf("changed-%d-pct", percent), func(t *testing.T) {
-					changed := max(1, count*percent/100)
-					feature, err := f.branches.CreateBranch(imported.ProjectID, fmt.Sprintf("changed-%d", percent), main.ID)
-					require.NoError(t, err)
-					writer := walwriter.New(f.wal, f.branches, f.mat, feature)
-					for start := 0; start < changed; start += batchSize {
-						batch := make([]bson.M, 0, batchSize)
-						for i := start; i < min(start+batchSize, changed); i++ {
-							batch = append(batch, document(i*count/changed, true))
-						}
-						_, err = writer.PutMany(ctx, "items", batch)
+				depths := []int{1}
+				if percent == 25 {
+					depths = append(depths, 4)
+				}
+				for _, updates := range depths {
+					t.Run(fmt.Sprintf("changed-%d-pct-%d-updates", percent, updates), func(t *testing.T) {
+						changed := max(1, count*percent/100)
+						feature, err := f.branches.CreateBranch(imported.ProjectID, fmt.Sprintf("changed-%d-%d", percent, updates), main.ID)
 						require.NoError(t, err)
-					}
-
-					run := func(fn func(string) (*merge.Plan, error)) (*merge.Plan, time.Duration) {
-						started := time.Now()
-						plan, err := fn(feature.ID)
-						elapsed := time.Since(started)
-						require.NoError(t, err)
-						return plan, elapsed
-					}
-					full, _ := run(svc.ComputeFull) // warm both paths
-					candidate, _ := run(svc.ComputeChanged)
-					require.Len(t, candidate.Changes, changed)
-					requireSamePlan(t, full, candidate, "changed vs full")
-
-					const samples = 5
-					var fullElapsed, changedElapsed [samples]time.Duration
-					for i := range samples {
-						if i%2 == 0 {
-							_, fullElapsed[i] = run(svc.ComputeFull)
-							_, changedElapsed[i] = run(svc.ComputeChanged)
-						} else {
-							_, changedElapsed[i] = run(svc.ComputeChanged)
-							_, fullElapsed[i] = run(svc.ComputeFull)
+						writer := walwriter.New(f.wal, f.branches, f.mat, feature)
+						// Every round rewrites the same IDs; both depths finish with identical documents.
+						for remaining := updates; remaining >= 1; remaining-- {
+							for start := 0; start < changed; start += batchSize {
+								batch := make([]bson.M, 0, batchSize)
+								for i := start; i < min(start+batchSize, changed); i++ {
+									batch = append(batch, document(i*count/changed, remaining))
+								}
+								lsns, err := writer.PutMany(ctx, "items", batch)
+								require.NoError(t, err)
+								require.Len(t, lsns, len(batch))
+							}
 						}
-					}
-					t.Logf("density docs=%d changed=%d pct=%d full_p50_ms=%.3f changed_p50_ms=%.3f full_samples=%v changed_samples=%v", count, changed, percent, medianMillis(fullElapsed[:]), medianMillis(changedElapsed[:]), fullElapsed, changedElapsed)
-				})
+
+						run := func(fn func(string) (*merge.Plan, error)) (*merge.Plan, time.Duration) {
+							started := time.Now()
+							plan, err := fn(feature.ID)
+							elapsed := time.Since(started)
+							require.NoError(t, err)
+							return plan, elapsed
+						}
+						full, _ := run(svc.ComputeFull) // warm both paths
+						candidate, _ := run(svc.ComputeChanged)
+						require.Len(t, candidate.Changes, changed)
+						requireSamePlan(t, full, candidate, "changed vs full")
+
+						const samples = 5
+						var fullElapsed, changedElapsed [samples]time.Duration
+						for i := range samples {
+							if i%2 == 0 {
+								_, fullElapsed[i] = run(svc.ComputeFull)
+								_, changedElapsed[i] = run(svc.ComputeChanged)
+							} else {
+								_, changedElapsed[i] = run(svc.ComputeChanged)
+								_, fullElapsed[i] = run(svc.ComputeFull)
+							}
+						}
+						t.Logf("density docs=%d changed=%d pct=%d updates_per_doc=%d full_p50_ms=%.3f changed_p50_ms=%.3f full_samples=%v changed_samples=%v", count, changed, percent, updates, medianMillis(fullElapsed[:]), medianMillis(changedElapsed[:]), fullElapsed, changedElapsed)
+					})
+				}
 			}
 		})
 	}
