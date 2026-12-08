@@ -13,6 +13,12 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- `argon sandbox extend -p P -b S --ttl 2h` sets a sandbox's expiry to now
+  plus the TTL, as REST and `argon_sandbox_extend` already could. It refuses
+  a branch that is not a sandbox and a non-positive `--ttl`, and supports
+  `-o json`.
+  ([#251](https://github.com/argon-lab/argon/issues/251))
+
 - The console's sandbox list has a Copy button when a connection string is
   available, including in read-only mode.
   ([#197](https://github.com/argon-lab/argon/issues/197))

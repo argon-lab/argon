@@ -27,7 +27,7 @@ func encodeJSON(w io.Writer, value any) error {
 func init() {
 	for _, command := range []*cobra.Command{
 		projectsCreateCmd, projectsListCmd, branchesCreateCmd, branchesListCmd, branchesDeleteCmd,
-		sandboxCreateCmd, sandboxListCmd, sandboxDiscardCmd, sandboxKeepCmd, sandboxSweepCmd,
+		sandboxCreateCmd, sandboxListCmd, sandboxDiscardCmd, sandboxKeepCmd, sandboxExtendCmd, sandboxSweepCmd,
 		pinCreateCmd, pinListCmd, pinDeleteCmd, pinBranchCmd, pinSandboxCmd,
 		diffCmd, mergePreviewCmd, mergeCheckCmd, mergeApplyCmd, mergeListCmd, undoCmd,
 		checkoutCmd, connectCmd, releaseCmd, statusCmd, doctorCmd,

@@ -385,6 +385,7 @@ backups.
 argon sandbox create -p P [--from B] [--name N] [--ttl 1h]   fork+checkout+TTL
 argon sandbox create -p P --credential                       issue a MongoDB user for this sandbox
 argon sandbox create -p P --watch [--actor A]                 …and capture it in the foreground
+argon sandbox extend -p P -b S --ttl 2h                      expiry becomes now + ttl
 argon sandbox list / discard / keep / sweep
 ```
 
@@ -395,7 +396,8 @@ See [required MongoDB roles](OPERATIONS.md#exposure-and-credentials).
 
 `sweep` reaps expired sandboxes and reports any it skips, including pinned
 ones. A sandbox credential stays valid after expiry until a sweep reaps the
-sandbox. `keep` removes the TTL and leaves the credential valid until
+sandbox. `extend` sets the expiry to now plus `--ttl` for a sandbox that is
+still needed, and `keep` removes the TTL and leaves the credential valid until
 `discard`. Bare CLI commands do not start background workers. Keep
 `watch` running and schedule `sweep`, or use console/API/MCP managed sandboxes.
 `sandbox create --watch` starts capture before it prints the connection string
