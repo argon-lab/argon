@@ -13,9 +13,9 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
-- `docs/AGENTS.md` documents MCP setup for Cursor, Claude Desktop, VS Code
-  and Codex, including where `--read-only` and `--disable-tools` go in each
-  client's config.
+- `docs/AGENTS.md` documents MCP setup for Claude Desktop and Codex,
+  including where `--read-only` and `--disable-tools` go in each client's
+  config.
   ([#196](https://github.com/argon-lab/argon/issues/196))
 
 ### Changed

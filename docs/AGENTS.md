@@ -126,17 +126,16 @@ argon merge apply <plan-id>          # after you have read the plan
 offers only the three read-only tools. A withheld tool is neither listed nor
 callable.
 
-### Cursor, Claude Desktop, VS Code and Codex
+### Claude Desktop and Codex
 
 Claude Code is registered with `claude mcp add` as shown above. These clients
 read a config file instead. Each snippet starts `argon mcp` and sets
 `MONGODB_URI`. Replace the `mongodb://localhost:27017/?replicaSet=rs0` value
 with the URI of your MongoDB replica set; that localhost URI is only a local
 default. A URI for an authenticated deployment can contain credentials. Do
-not commit that value in a project file (`.cursor/mcp.json`,
-`.vscode/mcp.json` or `.codex/config.toml`). Put it in a user-level file
-instead: `~/.cursor/mcp.json`, `~/.codex/config.toml`, the Claude Desktop
-config, or `$COPILOT_HOME/mcp-config.json`. Install Argon first
+not commit that value in a project file (`.codex/config.toml`). Put it in a
+user-level file instead: `~/.codex/config.toml` or the Claude Desktop
+config. Install Argon first
 (`brew install argon-lab/tap/argonctl` or
 `npm install -g argonctl --allow-scripts=argonctl`) so `argon` is on the
 `PATH`. A GUI client may not inherit a shell `PATH`; if it cannot start the
@@ -154,24 +153,6 @@ Put `--read-only` or `--disable-tools argon_merge_apply` in `args` after
 ```
 
 Restart the client after saving the file.
-
-#### Cursor
-
-Project: `.cursor/mcp.json`. User-wide: `~/.cursor/mcp.json`.
-
-```json
-{
-  "mcpServers": {
-    "argon": {
-      "command": "argon",
-      "args": ["mcp"],
-      "env": {
-        "MONGODB_URI": "mongodb://localhost:27017/?replicaSet=rs0"
-      }
-    }
-  }
-}
-```
 
 #### Claude Desktop
 
@@ -193,31 +174,6 @@ Developer → Edit Config opens it.
   }
 }
 ```
-
-#### VS Code
-
-Workspace: `.vscode/mcp.json`. The file uses a top-level `servers` object
-(not `mcpServers`):
-
-```json
-{
-  "servers": {
-    "argon": {
-      "type": "stdio",
-      "command": "argon",
-      "args": ["mcp"],
-      "env": {
-        "MONGODB_URI": "mongodb://localhost:27017/?replicaSet=rs0"
-      }
-    }
-  }
-}
-```
-
-Current VS Code Copilot also reads a workspace-root `.mcp.json` or the user
-file `$COPILOT_HOME/mcp-config.json` (`~/.copilot/mcp-config.json` when
-`COPILOT_HOME` is unset) with a top-level `mcpServers` object in the same
-shape as the Cursor snippet.
 
 #### Codex
 
