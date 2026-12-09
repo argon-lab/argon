@@ -13,6 +13,14 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- `argon_undo` takes an optional `merge_plan_id` to revert exactly the
+  changes an applied merge made, as REST and `argon undo --merge` already
+  could; `from_lsn` is then not required. It cannot be combined with
+  `from_lsn`, `to_lsn` or `actor`, and `dry_run` still previews.
+  `argon_undo` now refuses wrongly typed arguments (and fractional LSNs)
+  instead of reading them as absent.
+  ([#253](https://github.com/argon-lab/argon/issues/253))
+
 - `docs/AGENTS.md` documents MCP setup for Claude Desktop and Codex,
   including where `--read-only` and `--disable-tools` go in each client's
   config.
