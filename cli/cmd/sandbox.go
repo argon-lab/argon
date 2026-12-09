@@ -239,6 +239,43 @@ var sandboxKeepCmd = &cobra.Command{
 	},
 }
 
+var sandboxExtendCmd = &cobra.Command{
+	Use:   "extend",
+	Short: "Push a sandbox's expiry back to now plus --ttl",
+	Long: `Set a sandbox's expiry to now plus --ttl, so a long-running job can keep
+using it without removing the TTL the way "keep" does. The new expiry
+replaces the old one, so --ttl can also shorten it.`,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		projectName, _ := cmd.Flags().GetString("project")
+		branchName, _ := cmd.Flags().GetString("branch")
+		ttl, _ := cmd.Flags().GetDuration("ttl")
+		if projectName == "" || branchName == "" {
+			return fmt.Errorf("--project and --branch are required")
+		}
+		if ttl <= 0 {
+			return fmt.Errorf("--ttl must be positive")
+		}
+
+		services, err := newCommandServices(cmd)
+		if err != nil {
+			return fmt.Errorf("failed to connect: %w", err)
+		}
+		branchID, err := resolveBranch(services, projectName, branchName)
+		if err != nil {
+			return err
+		}
+		expires, err := services.Sandbox.Extend(cmd.Context(), branchID, ttl)
+		if err != nil {
+			return fmt.Errorf("extend failed: %w", err)
+		}
+		if jsonOutput(cmd) {
+			return writeJSON(cmd, map[string]any{"branch_id": branchID, "expires_at": expires})
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Expires: %s\n", expires.Format(time.RFC3339))
+		return nil
+	},
+}
+
 var sandboxSweepCmd = &cobra.Command{
 	Use:   "sweep",
 	Short: "Discard every expired sandbox in a project",
@@ -291,11 +328,15 @@ func init() {
 		c.Flags().StringP("project", "p", "", "Project name (required)")
 		c.Flags().StringP("branch", "b", "", "Sandbox branch name (required)")
 	}
+	sandboxExtendCmd.Flags().StringP("project", "p", "", "Project name (required)")
+	sandboxExtendCmd.Flags().StringP("branch", "b", "", "Sandbox branch name (required)")
+	sandboxExtendCmd.Flags().Duration("ttl", 0, "New time to live, counted from now (required, e.g. 2h)")
 
 	sandboxCmd.AddCommand(sandboxCreateCmd)
 	sandboxCmd.AddCommand(sandboxListCmd)
 	sandboxCmd.AddCommand(sandboxDiscardCmd)
 	sandboxCmd.AddCommand(sandboxKeepCmd)
+	sandboxCmd.AddCommand(sandboxExtendCmd)
 	sandboxCmd.AddCommand(sandboxSweepCmd)
 	rootCmd.AddCommand(sandboxCmd)
 }
