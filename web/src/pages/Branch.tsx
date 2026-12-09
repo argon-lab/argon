@@ -99,6 +99,10 @@ function Actions({ project, branch }: { project: string; branch: string }) {
       navigate(`/p/${project}`);
     },
   });
+  const copy = useMutation({
+    mutationFn: (connection: string) =>
+      navigator.clipboard.writeText(connection),
+  });
 
   const capture = status.data?.capture?.find(
     (c) => c.branch_id === q.data?.branch.id,
@@ -126,13 +130,17 @@ function Actions({ project, branch }: { project: string; branch: string }) {
               <code className="overflow-x-auto border border-brand-edge bg-brand-dark px-2 py-1 font-mono text-xs text-brand-text-darker">
                 {q.data.connection_string}
               </code>
-              <Button
-                onClick={() =>
-                  navigator.clipboard.writeText(q.data.connection_string!)
-                }
-              >
+              <Button onClick={() => copy.mutate(q.data.connection_string!)}>
                 copy
               </Button>
+              {copy.isSuccess && (
+                <span className="text-xs text-brand-muted">copied</span>
+              )}
+            </div>
+          )}
+          {copy.isError && (
+            <div role="alert">
+              <ErrorNote error="Couldn't copy the connection string. Use HTTPS or localhost and allow clipboard access." />
             </div>
           )}
 
