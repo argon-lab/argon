@@ -11,6 +11,13 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Added
+
+- `docs/AGENTS.md` documents MCP setup for Claude Desktop and Codex,
+  including where `--read-only` and `--disable-tools` go in each client's
+  config.
+  ([#196](https://github.com/argon-lab/argon/issues/196))
+
 ### Changed
 
 - `argon sandbox extend -p P -b S --ttl 2h` sets a sandbox's expiry to now
