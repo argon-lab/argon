@@ -154,7 +154,7 @@ func toolDescriptors() []map[string]interface{} {
 		},
 		{
 			"name":        "argon_project_list",
-			"description": "List the projects, as the REST API does. Every other tool needs a project name; take it from here.",
+			"description": "List the projects, as the REST API does, and return them as JSON. Every other tool needs a project name; take it from here.",
 			"inputSchema": schema(nil, map[string]interface{}{}),
 		},
 		{
