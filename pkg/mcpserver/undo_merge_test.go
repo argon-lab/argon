@@ -174,10 +174,10 @@ func TestUndoByLSNRange(t *testing.T) {
 func assertRefused(t *testing.T, c *session, materialize func() map[string]bson.M, valid map[string]any, want map[string]bson.M) {
 	t.Helper()
 	bad := []map[string]any{
-		{"dry_run": "true"}, {"dry_run": 1}, {"dry_run": nil},
-		{"from_lsn": "1"}, {"from_lsn": 1.5}, {"from_lsn": 0.5}, {"from_lsn": nil},
+		{"dry_run": "true"}, {"dry_run": 1},
+		{"from_lsn": "1"}, {"from_lsn": 1.5}, {"from_lsn": 0.5},
 		{"to_lsn": "9"}, {"to_lsn": 2.5}, {"to_lsn": true},
-		{"actor": 7}, {"merge_plan_id": 123}, {"merge_plan_id": ""}, {"merge_plan_id": nil},
+		{"actor": 7}, {"merge_plan_id": 123}, {"merge_plan_id": ""},
 		{"project": 1}, {"branch": 1},
 	}
 	for _, extra := range bad {
@@ -192,4 +192,31 @@ func assertRefused(t *testing.T, c *session, materialize func() map[string]bson.
 		assert.True(t, failed, "%v: %s", extra, text)
 		assert.Equal(t, want, materialize(), "%v changed data", extra)
 	}
+}
+
+// Some MCP clients send null for every optional property; null means "not
+// given", as it does for every other tool and for REST.
+func TestUndoReadsNullAsAbsent(t *testing.T) {
+	e := newEngine(t)
+	t.Setenv("MONGODB_URI", replicaSet)
+	c := serve(t, func(in io.Reader, out io.Writer) *Server { return NewLazy(e.connect, in, out) })
+	_, failed := c.tool("argon_branch_list", map[string]any{"project": "shop"})
+	require.True(t, failed)
+	services := e.services.Load()
+	require.NotNil(t, services)
+	_, err := services.Projects.CreateProject("shop")
+	require.NoError(t, err)
+	w, err := services.WriterFor("shop", "main")
+	require.NoError(t, err)
+	_, err = w.Put(t.Context(), "docs", bson.M{"_id": "keep", "v": int32(1)})
+	require.NoError(t, err)
+	fromLSN, err := w.Put(t.Context(), "docs", bson.M{"_id": "keep", "v": int32(2)})
+	require.NoError(t, err)
+
+	text, failed := c.tool("argon_undo", map[string]any{
+		"project": "shop", "branch": "main", "from_lsn": fromLSN,
+		"to_lsn": nil, "actor": nil, "dry_run": nil,
+	})
+	require.False(t, failed, text)
+	require.Contains(t, text, "Done:")
 }

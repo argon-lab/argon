@@ -532,10 +532,11 @@ func toolMergeApply(ctx context.Context, s *Server, args map[string]interface{})
 }
 
 // undoLSN reads an optional LSN argument. Like REST's int64 fields it accepts
-// only whole numbers, so a malformed value is refused rather than read as 0.
+// only whole numbers, so a wrongly typed value is refused rather than read as
+// 0; a JSON null counts as not given.
 func undoLSN(args map[string]interface{}, key string) (int64, error) {
 	v, present := args[key]
-	if !present {
+	if !present || v == nil {
 		return 0, nil
 	}
 	f, ok := v.(float64)
@@ -549,13 +550,13 @@ func toolUndo(ctx context.Context, s *Server, args map[string]interface{}) (stri
 	// Check every argument's type before anything is planned or applied: a
 	// malformed value must fail the call, not be read as absent.
 	for _, key := range []string{"project", "branch", "actor", "merge_plan_id"} {
-		if v, present := args[key]; present {
+		if v, present := args[key]; present && v != nil {
 			if _, ok := v.(string); !ok {
 				return "", fmt.Errorf("%s must be a string", key)
 			}
 		}
 	}
-	if v, present := args["dry_run"]; present {
+	if v, present := args["dry_run"]; present && v != nil {
 		if _, ok := v.(bool); !ok {
 			return "", fmt.Errorf("dry_run must be a boolean")
 		}
@@ -569,7 +570,7 @@ func toolUndo(ctx context.Context, s *Server, args map[string]interface{}) (stri
 		return "", err
 	}
 	actor := argString(args, "actor")
-	if _, present := args["merge_plan_id"]; present && argString(args, "merge_plan_id") == "" {
+	if v, present := args["merge_plan_id"]; present && v != nil && argString(args, "merge_plan_id") == "" {
 		return "", fmt.Errorf("merge_plan_id must not be empty")
 	}
 
