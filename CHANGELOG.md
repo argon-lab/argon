@@ -13,6 +13,10 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- `examples/mongoose-branch/demo.mjs` writes through Mongoose in a checked-out
+  branch, reviews its document diff, and verifies the merge on `main`.
+  ([#77](https://github.com/argon-lab/argon/issues/77))
+
 - `docs/AGENTS.md` documents MCP setup for Claude Desktop and Codex,
   including where `--read-only` and `--disable-tools` go in each client's
   config.
