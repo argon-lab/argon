@@ -123,8 +123,71 @@ argon merge apply <plan-id>          # after you have read the plan
 ```
 
 `--disable-tools` takes a comma-separated list. `argon mcp --read-only`
-offers only the three read-only tools. A withheld tool is neither listed nor
+offers only the four read-only tools. A withheld tool is neither listed nor
 callable.
+
+### Claude Desktop and Codex
+
+Claude Code is registered with `claude mcp add` as shown above. These clients
+read a config file instead. Each snippet starts `argon mcp` and sets
+`MONGODB_URI`. Replace the `mongodb://localhost:27017/?replicaSet=rs0` value
+with the URI of your MongoDB replica set; that localhost URI is only a local
+default. A URI for an authenticated deployment can contain credentials. Do
+not commit that value in a project file (`.codex/config.toml`). Put it in a
+user-level file instead: `~/.codex/config.toml` or the Claude Desktop
+config. Install Argon first
+(`brew install argon-lab/tap/argonctl` or
+`npm install -g argonctl --allow-scripts=argonctl`) so `argon` is on the
+`PATH`. A GUI client may not inherit a shell `PATH`; if it cannot start the
+server, set `command` to the absolute path from `which argon`.
+
+Put `--read-only` or `--disable-tools argon_merge_apply` in `args` after
+`mcp`:
+
+```json
+"args": ["mcp", "--disable-tools", "argon_merge_apply"]
+```
+
+```json
+"args": ["mcp", "--read-only"]
+```
+
+Restart the client after saving the file.
+
+#### Claude Desktop
+
+`claude_desktop_config.json` lives at
+`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS
+and `%APPDATA%\Claude\claude_desktop_config.json` on Windows. Settings →
+Developer → Edit Config opens it.
+
+```json
+{
+  "mcpServers": {
+    "argon": {
+      "command": "argon",
+      "args": ["mcp"],
+      "env": {
+        "MONGODB_URI": "mongodb://localhost:27017/?replicaSet=rs0"
+      }
+    }
+  }
+}
+```
+
+#### Codex
+
+User-wide: `~/.codex/config.toml`. Project: `.codex/config.toml`.
+
+```toml
+[mcp_servers.argon]
+command = "argon"
+args = ["mcp"]
+env = { "MONGODB_URI" = "mongodb://localhost:27017/?replicaSet=rs0" }
+```
+
+The same `args` forms as above work here, for example
+`args = ["mcp", "--disable-tools", "argon_merge_apply"]`.
 
 Online import, the `argon source` commands and CLI write-back are available
 by default. The experimental options `--auto-resync` and
