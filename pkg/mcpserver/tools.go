@@ -2,11 +2,13 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"strings"
 	"time"
 
+	"github.com/argon-lab/argon/v2/internal/wal"
 	"github.com/argon-lab/argon/v2/pkg/walcli"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -19,6 +21,7 @@ var toolHandlers = map[string]toolHandler{
 	"argon_sandbox_discard": toolSandboxDiscard,
 	"argon_sandbox_keep":    toolSandboxKeep,
 	"argon_sandbox_extend":  toolSandboxExtend,
+	"argon_project_list":    toolProjectList,
 	"argon_branch_list":     toolBranchList,
 	"argon_connect":         toolConnect,
 	"argon_diff":            toolDiff,
@@ -42,6 +45,7 @@ type traits struct {
 }
 
 var toolTraits = map[string]traits{
+	"argon_project_list":   {title: "List projects", readOnly: true, idempotent: true},
 	"argon_branch_list":    {title: "List branches", readOnly: true, idempotent: true},
 	"argon_diff":           {title: "Diff a branch against its parent", readOnly: true, idempotent: true},
 	"argon_pin_list":       {title: "List dataset pins", readOnly: true, idempotent: true},
@@ -148,6 +152,11 @@ func toolDescriptors() []map[string]interface{} {
 				"branch":      str("Sandbox name"),
 				"ttl_minutes": num("Minutes from now until the sandbox expires"),
 			}),
+		},
+		{
+			"name":        "argon_project_list",
+			"description": "List the projects, as the REST API does, and return them as JSON. Every other tool needs a project name; take it from here.",
+			"inputSchema": schema(nil, map[string]interface{}{}),
 		},
 		{
 			"name":        "argon_branch_list",
@@ -376,6 +385,22 @@ func toolSandboxExtend(ctx context.Context, s *Server, args map[string]interface
 		return "", err
 	}
 	return fmt.Sprintf("Sandbox %q now expires at %s.", branch, expires.UTC().Format(time.RFC3339)), nil
+}
+
+// toolProjectList returns the same project objects as GET /api/v1/projects.
+func toolProjectList(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {
+	projects, err := s.services.Projects.ListProjectsContext(ctx)
+	if err != nil {
+		return "", err
+	}
+	if projects == nil {
+		projects = []*wal.Project{}
+	}
+	out, err := json.Marshal(map[string]interface{}{"projects": projects})
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
 }
 
 func toolBranchList(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {
