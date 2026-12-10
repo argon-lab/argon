@@ -109,7 +109,7 @@ could by then be outside MongoDB's snapshot history, and that `diff` reported
 the history as incomplete.
 
 Every tool declares how it behaves (MCP tool annotations): `argon_branch_list`,
-`argon_diff` and `argon_pin_list` are read-only; `argon_merge_apply`,
+`argon_diff`, `argon_pin_list` and `argon_project_list` are read-only; `argon_merge_apply`,
 `argon_undo` and `argon_sandbox_discard` are marked destructive, so clients
 that ask before destructive calls will ask before those.
 
@@ -123,7 +123,7 @@ argon merge apply <plan-id>          # after you have read the plan
 ```
 
 `--disable-tools` takes a comma-separated list. `argon mcp --read-only`
-offers only the three read-only tools. A withheld tool is neither listed nor
+offers only the four read-only tools. A withheld tool is neither listed nor
 callable.
 
 ### Claude Desktop and Codex

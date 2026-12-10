@@ -418,7 +418,7 @@ argon gc -p P [--retention 168h] [--dry-run]
 argon mcp [--read-only] [--disable-tools a,b] [--http addr [--allow-origin o]]
                                     MCP server over stdio, or Streamable HTTP at
                                     http://addr/mcp with ARGON_MCP_TOKEN as bearer
-                                    token (14 tools); withhold tools
+                                    token (15 tools); withhold tools
                                     such as argon_merge_apply to keep them manual.
                                     Starts without a database and connects in the
                                     background (releases after 2.3.1)

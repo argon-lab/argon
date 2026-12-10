@@ -730,7 +730,7 @@ func (p *mcpProcess) close() error {
 
 var mcpToolNames = []string{
 	"argon_branch_list", "argon_connect", "argon_diff", "argon_merge_apply", "argon_merge_preview",
-	"argon_pin_create", "argon_pin_list", "argon_pin_sandbox", "argon_sandbox_create",
+	"argon_pin_create", "argon_pin_list", "argon_pin_sandbox", "argon_project_list", "argon_sandbox_create",
 	"argon_sandbox_discard", "argon_sandbox_extend", "argon_sandbox_keep", "argon_snapshot_create", "argon_undo",
 }
 
@@ -781,7 +781,7 @@ func TestCLIMCPServesWithoutMongoDB(t *testing.T) {
 
 	// Restrictions are applied to the list without a database as well.
 	readOnly := startMCPProcess(t, unreachable, "--read-only")
-	if names := readOnly.toolNames(); !reflect.DeepEqual(names, []string{"argon_branch_list", "argon_diff", "argon_pin_list"}) {
+	if names := readOnly.toolNames(); !reflect.DeepEqual(names, []string{"argon_branch_list", "argon_diff", "argon_pin_list", "argon_project_list"}) {
 		t.Fatalf("--read-only without a database: %v", names)
 	}
 	if err := readOnly.close(); err != nil {
