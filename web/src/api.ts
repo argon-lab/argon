@@ -122,6 +122,20 @@ export type Pin = {
   created_at: string;
 };
 
+export type Snapshot = {
+  id?: string;
+  project_id: string;
+  branch_id: string;
+  collection: string;
+  lsn: number;
+  ranges_applied: number;
+  visibility_rules?: number;
+  chunk_ids: string[];
+  doc_count: number;
+  size_bytes: number;
+  created_at: string;
+};
+
 export type CheckoutInfo = {
   connection_string: string;
   physical_db: string;
@@ -346,5 +360,10 @@ export const api = {
   keepSandbox: (p: string, b: string) =>
     post<{ kept: boolean }>(
       `/api/v1/projects/${enc(p)}/sandboxes/${enc(b)}/keep`,
+    ),
+
+  snapshots: (p: string, b: string) =>
+    req<{ snapshots: Snapshot[] | null }>(
+      `/api/v1/projects/${enc(p)}/branches/${enc(b)}/snapshots`,
     ),
 };

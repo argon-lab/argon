@@ -281,6 +281,7 @@ POST   /api/v1/projects/:p/branches/:b/undo            {from_lsn, to_lsn?, actor
 GET    /api/v1/projects/:p/branches/:b/entries         ?from_lsn&to_lsn&actor&collection&order&limit
 GET    /api/v1/projects/:p/branches/:b/time-travel
 GET    /api/v1/projects/:p/branches/:b/time-travel/query  ?lsn&collection&skip&limit
+GET    /api/v1/projects/:p/branches/:b/snapshots
 POST   /api/v1/projects/:p/branches/:b/snapshots
 GET    /api/v1/projects/:p/pins
 POST   /api/v1/projects/:p/pins                        {name, branch?, lsn?, note?}
