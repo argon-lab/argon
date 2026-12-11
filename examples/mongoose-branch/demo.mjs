@@ -3,6 +3,7 @@
 //   npm install --prefix examples/mongoose-branch --no-save --package-lock=false mongoose@8
 //   MONGODB_URI='mongodb://localhost:27017/?replicaSet=rs0' node examples/mongoose-branch/demo.mjs
 // Each run creates a fresh source database and Argon project on that replica set.
+// The project and source database are left in place after the demo finishes.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
