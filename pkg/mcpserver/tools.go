@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
 	"github.com/argon-lab/argon/v2/internal/wal"
 	"github.com/argon-lab/argon/v2/pkg/walcli"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -16,21 +18,22 @@ import (
 type toolHandler func(ctx context.Context, s *Server, args map[string]interface{}) (string, error)
 
 var toolHandlers = map[string]toolHandler{
-	"argon_sandbox_create":  toolSandboxCreate,
-	"argon_sandbox_discard": toolSandboxDiscard,
-	"argon_sandbox_keep":    toolSandboxKeep,
-	"argon_sandbox_extend":  toolSandboxExtend,
-	"argon_project_list":    toolProjectList,
-	"argon_branch_list":     toolBranchList,
-	"argon_connect":         toolConnect,
-	"argon_diff":            toolDiff,
-	"argon_merge_preview":   toolMergePreview,
-	"argon_merge_apply":     toolMergeApply,
-	"argon_undo":            toolUndo,
-	"argon_snapshot_create": toolSnapshotCreate,
-	"argon_pin_create":      toolPinCreate,
-	"argon_pin_list":        toolPinList,
-	"argon_pin_sandbox":     toolPinSandbox,
+	"argon_sandbox_create":    toolSandboxCreate,
+	"argon_sandbox_discard":   toolSandboxDiscard,
+	"argon_sandbox_keep":      toolSandboxKeep,
+	"argon_sandbox_extend":    toolSandboxExtend,
+	"argon_project_list":      toolProjectList,
+	"argon_time_travel_query": toolTimeTravelQuery,
+	"argon_branch_list":       toolBranchList,
+	"argon_connect":           toolConnect,
+	"argon_diff":              toolDiff,
+	"argon_merge_preview":     toolMergePreview,
+	"argon_merge_apply":       toolMergeApply,
+	"argon_undo":              toolUndo,
+	"argon_snapshot_create":   toolSnapshotCreate,
+	"argon_pin_create":        toolPinCreate,
+	"argon_pin_list":          toolPinList,
+	"argon_pin_sandbox":       toolPinSandbox,
 }
 
 // traits describes how a tool behaves, for clients deciding what needs a
@@ -44,14 +47,15 @@ type traits struct {
 }
 
 var toolTraits = map[string]traits{
-	"argon_project_list":   {title: "List projects", readOnly: true, idempotent: true},
-	"argon_branch_list":    {title: "List branches", readOnly: true, idempotent: true},
-	"argon_diff":           {title: "Diff a branch against its parent", readOnly: true, idempotent: true},
-	"argon_pin_list":       {title: "List dataset pins", readOnly: true, idempotent: true},
-	"argon_sandbox_create": {title: "Create a sandbox"},
-	"argon_pin_sandbox":    {title: "Create a sandbox from a pin"},
-	"argon_connect":        {title: "Check out a branch and get its connection string", idempotent: true},
-	"argon_sandbox_keep":   {title: "Keep a sandbox", idempotent: true},
+	"argon_project_list":      {title: "List projects", readOnly: true, idempotent: true},
+	"argon_time_travel_query": {title: "Read a collection as it was at an earlier LSN", readOnly: true, idempotent: true},
+	"argon_branch_list":       {title: "List branches", readOnly: true, idempotent: true},
+	"argon_diff":              {title: "Diff a branch against its parent", readOnly: true, idempotent: true},
+	"argon_pin_list":          {title: "List dataset pins", readOnly: true, idempotent: true},
+	"argon_sandbox_create":    {title: "Create a sandbox"},
+	"argon_pin_sandbox":       {title: "Create a sandbox from a pin"},
+	"argon_connect":           {title: "Check out a branch and get its connection string", idempotent: true},
+	"argon_sandbox_keep":      {title: "Keep a sandbox", idempotent: true},
 	// Not idempotent: the expiry is counted from the time of each call.
 	"argon_sandbox_extend":  {title: "Extend a sandbox"},
 	"argon_snapshot_create": {title: "Snapshot a branch", idempotent: true},
@@ -156,6 +160,20 @@ func toolDescriptors() []map[string]interface{} {
 			"name":        "argon_project_list",
 			"description": "List the projects, as the REST API does, and return them as JSON. Every other tool needs a project name; take it from here.",
 			"inputSchema": schema(nil, map[string]interface{}{}),
+		},
+		{
+			"name": "argon_time_travel_query",
+			"description": "Read a collection on a branch as it was at an earlier LSN (default: the branch head), " +
+				"as GET /api/v1/projects/:project/branches/:branch/time-travel/query does. Documents come back as " +
+				"relaxed Extended JSON, ordered by _id. Use it to see what a document looked like before a change.",
+			"inputSchema": schema([]string{"project", "collection"}, map[string]interface{}{
+				"project":    str("Project name"),
+				"branch":     str("Branch to read (default: main)"),
+				"collection": str("Collection to read"),
+				"lsn":        num("LSN to read at (default: the branch head)"),
+				"skip":       num("Documents to skip (default 0)"),
+				"limit":      num("Most documents to return (default 50, at most 500)"),
+			}),
 		},
 		{
 			"name":        "argon_branch_list",
@@ -392,6 +410,86 @@ func toolProjectList(ctx context.Context, s *Server, args map[string]interface{}
 		projects = []*wal.Project{}
 	}
 	out, err := json.Marshal(map[string]interface{}{"projects": projects})
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
+// optionalInt reads an optional whole-number argument. Absent and null both
+// mean the default; anything else that is not a whole number is refused.
+func optionalInt(args map[string]interface{}, key string, def int64) (int64, error) {
+	v, present := args[key]
+	if !present || v == nil {
+		return def, nil
+	}
+	n, ok := v.(float64)
+	if !ok || n != math.Trunc(n) || math.Abs(n) > 1<<53 {
+		return 0, fmt.Errorf("invalid %s %v", key, v)
+	}
+	return int64(n), nil
+}
+
+// toolTimeTravelQuery reads a collection at an LSN through the services
+// behind GET .../time-travel/query, so results and errors match REST. It
+// returns documents as relaxed Extended JSON so ObjectIds and dates survive.
+func toolTimeTravelQuery(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {
+	collection := argString(args, "collection")
+	if collection == "" {
+		return "", fmt.Errorf("collection is required")
+	}
+	project := argString(args, "project")
+	p, err := s.services.Projects.GetProjectByName(project)
+	if err != nil {
+		return "", fmt.Errorf("project %q not found", project)
+	}
+	name := argString(args, "branch")
+	if name == "" {
+		name = "main"
+	}
+	found, err := s.services.Branches.GetBranch(p.ID, name)
+	if err != nil {
+		return "", fmt.Errorf("branch %q not found", name)
+	}
+	// The same capture barrier argon_diff uses, so the head includes a live
+	// sandbox's recent writes.
+	if err := s.services.SyncBranch(ctx, found.ID); err != nil {
+		return "", err
+	}
+	branch, err := s.services.Branches.GetBranchByID(found.ID)
+	if err != nil {
+		return "", err
+	}
+	lsn, err := optionalInt(args, "lsn", branch.HeadLSN)
+	if err != nil {
+		return "", err
+	}
+	// REST parses lsn, materializes, then parses skip and limit, so the
+	// first error reported for several bad inputs is the same.
+	docsByID, err := s.services.TimeTravel.MaterializeAtLSN(branch, collection, lsn)
+	if err != nil {
+		return "", err
+	}
+	skip, err := optionalInt(args, "skip", 0)
+	if err != nil {
+		return "", err
+	}
+	limit, err := optionalInt(args, "limit", 50)
+	if err != nil {
+		return "", err
+	}
+	page, total := s.services.TimeTravel.PageDocuments(docsByID, skip, limit)
+	documents := make([]json.RawMessage, 0, len(page))
+	for _, doc := range page {
+		raw, err := bson.MarshalExtJSON(doc, false, false)
+		if err != nil {
+			return "", err
+		}
+		documents = append(documents, raw)
+	}
+	out, err := json.Marshal(map[string]interface{}{
+		"lsn": lsn, "collection": collection, "total": total, "documents": documents,
+	})
 	if err != nil {
 		return "", err
 	}
