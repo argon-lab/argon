@@ -17,7 +17,7 @@ func TestExtendReviewListingAndRestriction(t *testing.T) {
 	assert.Len(t, toolTraits, len(toolHandlers))
 	tools := listedTools(t, newBareServer(DisableTools("argon_sandbox_extend")))
 	assert.NotContains(t, tools, "argon_sandbox_extend")
-	assert.Len(t, tools, 14)
+	assert.Len(t, tools, 15)
 	ann := listedTools(t, newBareServer())["argon_sandbox_extend"]["annotations"].(map[string]any)
 	assert.Equal(t, false, ann["readOnlyHint"])
 	assert.Equal(t, false, ann["destructiveHint"])
