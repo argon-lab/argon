@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -58,7 +59,7 @@ var toolTraits = map[string]traits{
 	"argon_pin_create":      {title: "Pin a branch state"},
 	"argon_merge_preview":   {title: "Prepare a merge plan"},
 	"argon_merge_apply":     {title: "Apply a merge plan", destructive: true},
-	"argon_undo":            {title: "Undo a range of history", destructive: true},
+	"argon_undo":            {title: "Undo a range of history or a merge", destructive: true},
 	"argon_sandbox_discard": {title: "Discard a sandbox", destructive: true, idempotent: true},
 }
 
@@ -201,14 +202,18 @@ func toolDescriptors() []map[string]interface{} {
 		{
 			"name": "argon_undo",
 			"description": "Revert a range of a branch's history: every touched document returns to its state " +
-				"before the range. Optionally restricted to one actor's writes. Use dry_run to preview.",
-			"inputSchema": schema([]string{"project", "branch", "from_lsn"}, map[string]interface{}{
-				"project":  str("Project name"),
-				"branch":   str("Branch name"),
-				"from_lsn": num("Start of the range to revert"),
-				"to_lsn":   num("End of the range (default: branch head)"),
-				"actor":    str("Only revert writes by this actor"),
-				"dry_run":  boolean("Preview without applying"),
+				"before the range. Optionally restricted to one actor's writes. Or pass merge_plan_id " +
+				"(the plan ID from argon_merge_preview, as passed to argon_merge_apply) to revert exactly the changes " +
+				"that merge made on the branch it was applied to. " +
+				"Use dry_run to preview.",
+			"inputSchema": schema([]string{"project", "branch"}, map[string]interface{}{
+				"project":       str("Project name"),
+				"branch":        str("Branch name"),
+				"from_lsn":      num("Start of the range to revert (required unless merge_plan_id is given)"),
+				"to_lsn":        num("End of the range (default: branch head)"),
+				"actor":         str("Only revert writes by this actor"),
+				"merge_plan_id": str("ID of an applied merge plan (from argon_merge_preview): revert the changes it made on the branch it was applied to; cannot be combined with from_lsn, to_lsn or actor"),
+				"dry_run":       boolean("Preview without applying"),
 			}),
 		},
 		{
@@ -526,18 +531,66 @@ func toolMergeApply(ctx context.Context, s *Server, args map[string]interface{})
 	return fmt.Sprintf("Merged: %d change(s) applied, %d conflict(s) resolved.", result.Applied, result.ConflictsResolved), nil
 }
 
+// undoLSN reads an optional LSN argument. Like REST's int64 fields it accepts
+// only whole numbers, so a wrongly typed value is refused rather than read as
+// 0; a JSON null counts as not given.
+func undoLSN(args map[string]interface{}, key string) (int64, error) {
+	v, present := args[key]
+	if !present || v == nil {
+		return 0, nil
+	}
+	f, ok := v.(float64)
+	if !ok || f != math.Trunc(f) || f < -(1<<53) || f > 1<<53 {
+		return 0, fmt.Errorf("%s must be a whole number", key)
+	}
+	return int64(f), nil
+}
+
 func toolUndo(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {
+	// Check every argument's type before anything is planned or applied: a
+	// malformed value must fail the call, not be read as absent.
+	for _, key := range []string{"project", "branch", "actor", "merge_plan_id"} {
+		if v, present := args[key]; present && v != nil {
+			if _, ok := v.(string); !ok {
+				return "", fmt.Errorf("%s must be a string", key)
+			}
+		}
+	}
+	if v, present := args["dry_run"]; present && v != nil {
+		if _, ok := v.(bool); !ok {
+			return "", fmt.Errorf("dry_run must be a boolean")
+		}
+	}
+	fromLSN, err := undoLSN(args, "from_lsn")
+	if err != nil {
+		return "", err
+	}
+	toLSN, err := undoLSN(args, "to_lsn")
+	if err != nil {
+		return "", err
+	}
+	actor := argString(args, "actor")
+	if v, present := args["merge_plan_id"]; present && v != nil && argString(args, "merge_plan_id") == "" {
+		return "", fmt.Errorf("merge_plan_id must not be empty")
+	}
+
 	_, branchID, err := s.resolveBranchID(argString(args, "project"), argString(args, "branch"))
 	if err != nil {
 		return "", err
 	}
-	fromLSN, ok := argNumber(args, "from_lsn")
-	if !ok {
-		return "", fmt.Errorf("from_lsn is required")
-	}
-	toLSN, _ := argNumber(args, "to_lsn")
 
-	plan, err := s.services.BuildUndoPlan(branchID, int64(fromLSN), int64(toLSN), argString(args, "actor"))
+	var plan *walcli.UndoPlan
+	if mergePlanID := argString(args, "merge_plan_id"); mergePlanID != "" {
+		if fromLSN != 0 || toLSN != 0 || actor != "" {
+			return "", fmt.Errorf("merge_plan_id selects the merge's own changes; it cannot be combined with from_lsn, to_lsn or actor")
+		}
+		_, plan, err = s.services.BuildMergeUndoPlan(ctx, mergePlanID, branchID)
+	} else {
+		if fromLSN <= 0 {
+			return "", fmt.Errorf("from_lsn (or merge_plan_id) is required")
+		}
+		plan, err = s.services.BuildUndoPlan(branchID, fromLSN, toLSN, actor)
+	}
 	if err != nil {
 		return "", err
 	}

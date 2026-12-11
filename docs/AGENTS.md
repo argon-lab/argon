@@ -92,6 +92,12 @@ diff · merge preview/apply · undo · snapshot create · pin create/list/
 sandbox. The server runs a capture ingester for every sandbox it hands
 out — no extra process.
 
+`argon_undo` reverts an LSN range (`from_lsn`, optional `to_lsn` and `actor`)
+or, with `merge_plan_id` (the plan ID `argon_merge_preview` returns and
+`argon_merge_apply` takes), exactly the changes that merge made on the branch
+it was applied to; pass that branch as `branch`. `merge_plan_id` cannot be
+combined with `from_lsn`, `to_lsn` or `actor`; `dry_run` previews either form.
+
 The server starts without a database (releases after 2.3.1; up to 2.3.1 it
 exits at startup when MongoDB is unreachable). The handshake and `tools/list`
 need no connection, so a client or a directory can start it just to see what it
