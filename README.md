@@ -244,6 +244,9 @@ through a MongoDB user made for one run:
 [examples/boxd-sandbox](examples/boxd-sandbox/) does that with an isolated
 [boxd](https://boxd.sh/) machine, and boxd's documentation has
 [a page for the integration](https://docs.boxd.sh/use-cases/oss-integrations/argon).
+[examples/floo-sandbox](examples/floo-sandbox/) does the same with a remote
+[Floo](https://getfloo.com/) sandbox whose outbound allowlist reaches only
+the MongoDB host.
 
 The full agent workflow: [docs/AGENTS.md](docs/AGENTS.md).
 
