@@ -126,7 +126,7 @@ argon merge apply <plan-id>          # after you have read the plan
 offers only the four read-only tools. A withheld tool is neither listed nor
 callable.
 
-### Claude Desktop and Codex
+### Client config files
 
 Claude Code is registered with `claude mcp add` as shown above. These clients
 read a config file instead. Each snippet starts `argon mcp` and sets
@@ -188,6 +188,60 @@ env = { "MONGODB_URI" = "mongodb://localhost:27017/?replicaSet=rs0" }
 
 The same `args` forms as above work here, for example
 `args = ["mcp", "--disable-tools", "argon_merge_apply"]`.
+
+#### Cursor
+
+Project: `.cursor/mcp.json` in the repository root. User-wide:
+`~/.cursor/mcp.json`. Settings → Tools & MCP opens the same file.
+
+```json
+{
+  "mcpServers": {
+    "argon": {
+      "type": "stdio",
+      "command": "argon",
+      "args": ["mcp"],
+      "env": {
+        "MONGODB_URI": "mongodb://localhost:27017/?replicaSet=rs0"
+      }
+    }
+  }
+}
+```
+
+Cursor's field table lists `"type": "stdio"` as required for a stdio server,
+although its own examples leave the field out. The same `args` forms as above
+work here, for example `"args": ["mcp", "--read-only"]`.
+
+#### VS Code
+
+VS Code reads a portable `mcpServers` file. For a personal setup use
+`~/.copilot/mcp-config.json` (or `$COPILOT_HOME/mcp-config.json` when that
+variable is set). To share the server with a team, put `.mcp.json` at the
+workspace root instead. Restart VS Code after saving; the server then appears
+in the MCP server list.
+
+```json
+{
+  "mcpServers": {
+    "argon": {
+      "type": "stdio",
+      "command": "argon",
+      "args": ["mcp"],
+      "env": {
+        "MONGODB_URI": "mongodb://localhost:27017/?replicaSet=rs0"
+      }
+    }
+  }
+}
+```
+
+`.vscode/mcp.json` still works for an existing setup, but it is a different
+shape: the entries sit under a top-level `servers` object instead of
+`mcpServers`. VS Code calls that the older Local-harness format and says it
+will remove it in February 2027, so use one of the portable files above for a
+new setup. The same `args` forms as above work here too, for example
+`"args": ["mcp", "--disable-tools", "argon_merge_apply"]`.
 
 Online import, the `argon source` commands and CLI write-back are available
 by default. The experimental options `--auto-resync` and

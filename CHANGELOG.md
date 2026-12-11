@@ -21,6 +21,10 @@ entry — a synchronization barrier, not in-proxy capture).
   including where `--read-only` and `--disable-tools` go in each client's
   config.
   ([#196](https://github.com/argon-lab/argon/issues/196))
+- `docs/AGENTS.md` documents MCP setup for Cursor and VS Code as well, with
+  the portable `mcpServers` file (`~/.copilot/mcp-config.json` or a
+  workspace-root `.mcp.json`) as the main VS Code snippet.
+  ([#196](https://github.com/argon-lab/argon/issues/196))
 
 ### Changed
 
