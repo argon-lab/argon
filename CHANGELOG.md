@@ -17,6 +17,10 @@ entry — a synchronization barrier, not in-proxy capture).
   branch, reviews its document diff, and verifies the merge on `main`.
   ([#77](https://github.com/argon-lab/argon/issues/77))
 
+- The MCP server has an `argon_project_list` tool (read-only) that returns the
+  projects, as `GET /api/v1/projects` does, so an agent that was not told a
+  project name can find it.
+  ([#255](https://github.com/argon-lab/argon/issues/255))
 - `docs/AGENTS.md` documents MCP setup for Claude Desktop and Codex,
   including where `--read-only` and `--disable-tools` go in each client's
   config.

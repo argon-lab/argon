@@ -147,6 +147,7 @@ func NewRouterWith(services *walcli.Services, opts Options) *Router {
 		v1.GET("/projects/:project/branches/:branch/entries", r.listEntries)
 		v1.GET("/projects/:project/branches/:branch/time-travel", r.timeTravelInfo)
 		v1.GET("/projects/:project/branches/:branch/time-travel/query", r.timeTravelQuery)
+		v1.GET("/projects/:project/branches/:branch/snapshots", r.listSnapshots)
 		v1.POST("/projects/:project/branches/:branch/snapshots", r.createSnapshot)
 	}
 	r.mountUI()
@@ -805,6 +806,19 @@ func (r *Router) timeTravelInfo(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, info)
+}
+
+func (r *Router) listSnapshots(c *gin.Context) {
+	_, branchID, ok := r.resolve(c)
+	if !ok {
+		return
+	}
+	snaps, err := r.services.Snapshots.ListSnapshots(c.Request.Context(), branchID)
+	if err != nil {
+		abortErr(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"snapshots": snaps})
 }
 
 func (r *Router) createSnapshot(c *gin.Context) {
