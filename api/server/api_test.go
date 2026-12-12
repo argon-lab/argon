@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -368,6 +370,7 @@ func TestAPI_ConsoleReadSurface(t *testing.T) {
 	code, resp = do(t, router, "GET", "/api/v1/status/ingesters", nil)
 	require.Equal(t, http.StatusOK, code)
 	assert.EqualValues(t, 1, resp["count"])
+	assertIngesterTimes(t, router)
 
 	code, resp = do(t, router, "POST", "/api/v1/projects/console-api/sandboxes/box/extend",
 		map[string]interface{}{"ttl_minutes": 60})
@@ -389,6 +392,23 @@ func TestAPI_ConsoleReadSurface(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	code, _ = do(t, router, "GET", "/api/v1/projects/console-api/branches/box", nil)
 	require.Equal(t, http.StatusNotFound, code)
+}
+
+// assertIngesterTimes checks the raw status body: a timestamp without a value
+// is left out instead of reported as year 1, and every one present is UTC.
+func assertIngesterTimes(t *testing.T, router http.Handler) {
+	t.Helper()
+	req := httptest.NewRequest("GET", "http://localhost/api/v1/status/ingesters", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.NotContains(t, body, "0001-01-01", "unset timestamps must be omitted")
+	times := regexp.MustCompile(`"(\w+_(?:at|since))":"([^"]*)"`).FindAllStringSubmatch(body, -1)
+	require.NotEmpty(t, times, "body: %s", body)
+	for _, field := range times {
+		assert.True(t, strings.HasSuffix(field[2], "Z"), "%s = %s is not UTC", field[1], field[2])
+	}
 }
 
 func TestAPI_TokenReadOnlyAndCORS(t *testing.T) {

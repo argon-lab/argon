@@ -60,12 +60,12 @@ type Status struct {
 	Actor          string    `bson:"actor" json:"actor"`
 	Error          string    `bson:"error,omitempty" json:"error,omitempty"`
 	UpdatedAt      time.Time `bson:"updated_at" json:"updated_at"`
-	LastCapturedAt time.Time `bson:"last_captured_at,omitempty" json:"last_captured_at,omitempty"`
-	LastEventAt    time.Time `bson:"last_event_at,omitempty" json:"last_event_at,omitempty"`
+	LastCapturedAt time.Time `bson:"last_captured_at,omitempty" json:"last_captured_at,omitzero"`
+	LastEventAt    time.Time `bson:"last_event_at,omitempty" json:"last_event_at,omitzero"`
 	LastEventLagMS int64     `bson:"last_event_lag_ms,omitempty" json:"last_event_lag_ms,omitempty"`
 	// WaitingSince is when the oldest change that a follower has received
 	// but not stored happened. It waits for the source's next oplog entry.
-	WaitingSince time.Time `bson:"waiting_since,omitempty" json:"waiting_since,omitempty"`
+	WaitingSince time.Time `bson:"waiting_since,omitempty" json:"waiting_since,omitzero"`
 	HeadLSN      int64     `bson:"head_lsn,omitempty" json:"head_lsn,omitempty"`
 	// Source is set for a branch that follows an external database.
 	Source *SourceStatus `bson:"source,omitempty" json:"source,omitempty"`
@@ -378,10 +378,35 @@ func (s *Service) Statuses() []Status {
 	defer s.mu.Unlock()
 	items := make([]Status, 0, len(s.statuses))
 	for _, status := range s.statuses {
-		items = append(items, status)
+		items = append(items, status.inUTC())
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].BranchID < items[j].BranchID })
 	return items
+}
+
+// inUTC returns a copy whose timestamps are in UTC. Times read back from the
+// metadata database are already UTC; the ones a running ingester records in
+// memory carry the local zone, and one status should not mix the two.
+func (s Status) inUTC() Status {
+	s.UpdatedAt = s.UpdatedAt.UTC()
+	s.LastCapturedAt = s.LastCapturedAt.UTC()
+	s.LastEventAt = s.LastEventAt.UTC()
+	s.WaitingSince = s.WaitingSince.UTC()
+	if s.Source != nil {
+		source := *s.Source
+		if source.Consistent != nil {
+			consistent := *source.Consistent
+			consistent.At = consistent.At.UTC()
+			source.Consistent = &consistent
+		}
+		if source.Resync != nil {
+			resync := *source.Resync
+			resync.StartedAt = resync.StartedAt.UTC()
+			source.Resync = &resync
+		}
+		s.Source = &source
+	}
+	return s
 }
 
 // Drain waits until all writes preceding a marker on this database are durable
