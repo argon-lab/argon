@@ -27,6 +27,18 @@ func gcReportJSON(dryRun bool, entriesRemoved int64, branches []gcBranchJSON) ma
 	}
 }
 
+// gcSummaryLine is the closing line of `argon gc`. Without a cutoff there is
+// no list above it, so the dry-run wording would point at nothing.
+func gcSummaryLine(dryRun, hasCutoffs bool, entriesRemoved int64) string {
+	if !hasCutoffs {
+		return "Nothing to reclaim.\n"
+	}
+	if dryRun {
+		return "Would remove entries below the cutoffs above (dry run).\n"
+	}
+	return fmt.Sprintf("Removed %d entries.\n", entriesRemoved)
+}
+
 var gcCmd = &cobra.Command{
 	Use:   "gc",
 	Short: "Reclaim WAL entries covered by snapshots and outside retention",
@@ -70,10 +82,6 @@ that is what a retention window means. Use --dry-run to preview.`,
 			return writeJSON(cmd, gcReportJSON(report.DryRun, report.EntriesRemoved, branches))
 		}
 
-		verb := "Removed"
-		if report.DryRun {
-			verb = "Would remove"
-		}
 		for _, br := range report.Branches {
 			if len(br.Cutoffs) == 0 {
 				continue
@@ -83,11 +91,14 @@ that is what a retention window means. Use --dry-run to preview.`,
 				fmt.Printf("  %-24s reclaim up to LSN %d\n", coll, cutoff)
 			}
 		}
-		if report.DryRun {
-			fmt.Printf("%s entries below the cutoffs above (dry run).\n", verb)
-		} else {
-			fmt.Printf("%s %d entries.\n", verb, report.EntriesRemoved)
+		hasCutoffs := false
+		for _, br := range report.Branches {
+			if len(br.Cutoffs) > 0 {
+				hasCutoffs = true
+				break
+			}
 		}
+		fmt.Print(gcSummaryLine(report.DryRun, hasCutoffs, report.EntriesRemoved))
 		return nil
 	},
 }
