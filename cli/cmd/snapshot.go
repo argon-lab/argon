@@ -35,11 +35,11 @@ var snapshotCreateCmd = &cobra.Command{
 		}
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 		branch, err := services.Branches.GetBranch(project.ID, branchName)
 		if err != nil {
-			return fmt.Errorf("branch %q not found: %w", branchName, err)
+			return notFound(err, "branch %q", branchName)
 		}
 
 		if err := services.SyncBranch(cmd.Context(), branch.ID); err != nil {
@@ -85,11 +85,11 @@ var snapshotListCmd = &cobra.Command{
 		}
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 		branch, err := services.Branches.GetBranch(project.ID, branchName)
 		if err != nil {
-			return fmt.Errorf("branch %q not found: %w", branchName, err)
+			return notFound(err, "branch %q", branchName)
 		}
 
 		snaps, err := services.Snapshots.ListSnapshots(context.Background(), branch.ID)

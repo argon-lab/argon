@@ -42,7 +42,7 @@ The migration is idempotent: running it again finds nothing to rewrite.`,
 
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 
 		fmt.Fprintf(os.Stderr, "Migrating WAL for project %q (%s)...\n", project.Name, project.ID)

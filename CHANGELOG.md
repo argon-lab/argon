@@ -59,6 +59,14 @@ entry — a synchronization barrier, not in-proxy capture).
 - `argon time-travel query -c COLLECTION` prints one JSON document per line
   in storage-key order instead of listing internal keys. `-o json` is unchanged.
   ([#277](https://github.com/argon-lab/argon/issues/277))
+- CLI errors for something that is not there read as one sentence:
+  `merge plan 000000000000000000000000 not found` instead of
+  `merge plan not found: mongo: no documents in result`, and
+  `branch "nosuch" not found` instead of
+  `branch "nosuch" not found: branch not found`. The same holds for
+  projects and for the branch lookups in merge, pin and snapshot.
+  `errors.Is` still matches the original error.
+  ([#288](https://github.com/argon-lab/argon/issues/288))
 
 ## [2.13.3] - 2026-12-02
 

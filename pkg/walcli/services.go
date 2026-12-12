@@ -305,14 +305,14 @@ func newServices(client *mongo.Client, mongoURI, dbName string) (*Services, erro
 func (s *Services) WriterFor(projectName, branchName string) (*walwriter.Writer, error) {
 	project, err := s.Projects.GetProjectByName(projectName)
 	if err != nil {
-		return nil, fmt.Errorf("project %q not found: %w", projectName, err)
+		return nil, wal.WrapNotFound(fmt.Sprintf("project %q", projectName), err)
 	}
 	if branchName == "" {
 		branchName = "main"
 	}
 	branch, err := s.Branches.GetBranch(project.ID, branchName)
 	if err != nil {
-		return nil, fmt.Errorf("branch %q not found: %w", branchName, err)
+		return nil, wal.WrapNotFound(fmt.Sprintf("branch %q", branchName), err)
 	}
 	writer := walwriter.New(s.WAL, s.Branches, s.Materializer, branch)
 	writer.SetAutoSnapshotter(s.Snapshots)
@@ -334,6 +334,14 @@ func (s *Services) MergePlanTarget(ctx context.Context, planID string) (string, 
 		return "", err
 	}
 	return plan.TargetBranchID, nil
+}
+
+// WrapNotFound describes a failed lookup of what as "<what> not found",
+// without the lookup's own "not found" text or the driver's "no documents"
+// after it; errors.Is still matches err. It is wal.WrapNotFound for the cli
+// module, which cannot import internal packages.
+func WrapNotFound(what string, err error) error {
+	return wal.WrapNotFound(what, err)
 }
 
 // ErrMergePlanNotFound answers an undo by a merge plan that does not exist or
@@ -531,14 +539,14 @@ func (s *Services) BranchConnectionString(physicalDB string) string {
 func (s *Services) ResolveBranch(projectName, branchName string) (*wal.Branch, error) {
 	project, err := s.Projects.GetProjectByName(projectName)
 	if err != nil {
-		return nil, fmt.Errorf("project %q not found: %w", projectName, err)
+		return nil, wal.WrapNotFound(fmt.Sprintf("project %q", projectName), err)
 	}
 	if branchName == "" {
 		branchName = "main"
 	}
 	branch, err := s.Branches.GetBranch(project.ID, branchName)
 	if err != nil {
-		return nil, fmt.Errorf("branch %q not found: %w", branchName, err)
+		return nil, wal.WrapNotFound(fmt.Sprintf("branch %q", branchName), err)
 	}
 	return branch, nil
 }

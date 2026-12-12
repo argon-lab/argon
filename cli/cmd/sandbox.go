@@ -69,7 +69,7 @@ it again right after creating its collection.`,
 		}
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 		parentID, err := resolveBranch(services, projectName, from)
 		if err != nil {
@@ -147,7 +147,7 @@ var sandboxListCmd = &cobra.Command{
 		}
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 		sandboxes, err := services.Sandbox.ListSandboxes(context.Background(), project.ID)
 		if err != nil {
@@ -294,7 +294,7 @@ var sandboxSweepCmd = &cobra.Command{
 		}
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 		report, err := services.Sandbox.Sweep(context.Background(), project.ID)
 		if err != nil {

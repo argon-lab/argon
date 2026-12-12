@@ -133,7 +133,7 @@ var restoreResetCmd = &cobra.Command{
 		}
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 		branchID, err := resolveBranch(services, projectName, branchName)
 		if err != nil {
@@ -197,7 +197,7 @@ var restoreBranchCmd = &cobra.Command{
 		}
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 		branchID, err := resolveBranch(services, projectName, branchName)
 		if err != nil {
