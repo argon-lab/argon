@@ -38,6 +38,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- `argon sandbox sweep -o json` returns empty arrays instead of `null` for
+  `reaped` and `skipped`. Each skipped sandbox now has separate `branch` and
+  `reason` fields instead of a single string. Table output is unchanged.
+  ([#275](https://github.com/argon-lab/argon/issues/275))
+
 - `argon sandbox extend -p P -b S --ttl 2h` sets a sandbox's expiry to now
   plus the TTL, as REST and `argon_sandbox_extend` already could. It refuses
   a branch that is not a sandbox and a non-positive `--ttl`, and supports

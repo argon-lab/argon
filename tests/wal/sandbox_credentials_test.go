@@ -269,8 +269,8 @@ func TestSandboxCredentialPermissionFailures(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, report.Reaped)
 	require.Len(t, report.Skipped, 1)
-	require.Contains(t, report.Skipped[0], "blocked")
-	require.Contains(t, strings.ToLower(report.Skipped[0]), "revok")
+	require.Equal(t, "blocked", report.Skipped[0].Branch)
+	require.Contains(t, strings.ToLower(report.Skipped[0].Reason), "revok")
 	// Both the database and its user must remain available for a retry.
 	client := credentialClient(t, info.CredentialURI)
 	require.NoError(t, client.Database(info.PhysicalDB).Collection("tickets").FindOne(ctx, bson.M{"_id": "seed"}).Err())
