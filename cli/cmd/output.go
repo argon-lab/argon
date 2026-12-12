@@ -24,6 +24,13 @@ func encodeJSON(w io.Writer, value any) error {
 	return encoder.Encode(value)
 }
 
+func nonNilSlice[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
 func init() {
 	for _, command := range []*cobra.Command{
 		projectsCreateCmd, projectsListCmd, branchesCreateCmd, branchesListCmd, branchesDeleteCmd,

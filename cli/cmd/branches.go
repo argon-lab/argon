@@ -91,7 +91,7 @@ var branchesListCmd = &cobra.Command{
 		}
 
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"branches": branches})
+			return writeJSON(cmd, map[string]any{"branches": nonNilSlice(branches)})
 		}
 		if len(branches) == 0 {
 			fmt.Printf("No branches found in project '%s'.\n", projectName)
