@@ -282,7 +282,6 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 			t.Fatalf("paged JSON lines: stdout=%q stderr=%q err=%v", out, stderr, err)
 		}
 	})
-
 	t.Run("time travel summary defaults to head", func(t *testing.T) {
 		state := call("time-travel", "query", "-p", project)
 		if state["lsn"] != pin["lsn"] {
