@@ -671,3 +671,23 @@ func TestCreateProjectAndBranchRejectBlankNames(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, code, "%v", resp)
 	require.Contains(t, resp["error"], "branch name must not be empty")
 }
+
+func TestPinBranchRejectsBlankName(t *testing.T) {
+	dbName := fmt.Sprintf("argon_api_blankpin_%d", time.Now().UnixNano())
+	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = services.Client.Database(dbName).Drop(context.Background()) })
+	router := NewRouter(services)
+	t.Cleanup(router.Shutdown)
+	code, _ := do(t, router, "POST", "/api/v1/projects", map[string]string{"name": "blankpin"})
+	require.Equal(t, http.StatusCreated, code)
+	writer, err := services.WriterFor("blankpin", "main")
+	require.NoError(t, err)
+	_, err = writer.Put(context.Background(), "docs", bson.M{"_id": "d1"})
+	require.NoError(t, err)
+	code, resp := do(t, router, "POST", "/api/v1/projects/blankpin/pins", map[string]interface{}{"name": "v1"})
+	require.Equal(t, http.StatusCreated, code, "%v", resp)
+	code, resp = do(t, router, "POST", "/api/v1/projects/blankpin/pins/v1/branches", map[string]string{"name": "  "})
+	require.Equal(t, http.StatusBadRequest, code, "%v", resp)
+	require.Contains(t, resp["error"], "branch name must not be empty")
+}

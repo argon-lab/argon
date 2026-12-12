@@ -768,6 +768,11 @@ func (s *BranchService) ForceDeleteBranch(projectID, name string) error {
 
 // CreateBranchWithData creates a branch with specific metadata
 func (s *BranchService) CreateBranchWithData(branch *wal.Branch) error {
+	// Pins and LSN restores build the branch themselves rather than going
+	// through createBranch, so the blank-name rule is repeated here.
+	if strings.TrimSpace(branch.Name) == "" {
+		return ErrBranchNameEmpty
+	}
 	// Check if branch already exists
 	existing, _ := s.GetBranch(branch.ProjectID, branch.Name)
 	if existing != nil {
