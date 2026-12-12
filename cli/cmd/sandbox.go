@@ -7,6 +7,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/argon-lab/argon/v2/pkg/walcli"
 	"github.com/spf13/cobra"
 )
 
@@ -61,6 +62,9 @@ it again right after creating its collection.`,
 		}
 		if cmd.Flags().Changed("ttl") && ttl <= 0 {
 			return fmt.Errorf("--ttl must be positive")
+		}
+		if ttl > walcli.MaxSandboxTTL {
+			return fmt.Errorf("--ttl is too large: at most one year; to keep a sandbox for good, use keep")
 		}
 
 		services, err := newCommandServices(cmd)
@@ -257,6 +261,9 @@ replaces the old one, so --ttl can also shorten it.`,
 		}
 		if ttl <= 0 {
 			return fmt.Errorf("--ttl must be positive")
+		}
+		if ttl > walcli.MaxSandboxTTL {
+			return fmt.Errorf("--ttl is too large: at most one year; to keep a sandbox for good, use keep")
 		}
 
 		services, err := newCommandServices(cmd)

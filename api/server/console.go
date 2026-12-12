@@ -563,9 +563,9 @@ func (r *Router) extendSandbox(c *gin.Context) {
 		abortBindErr(c, err, &body)
 		return
 	}
-	ttl := time.Duration(body.TTLMinutes * float64(time.Minute))
-	if ttl <= 0 {
-		abortErr(c, http.StatusBadRequest, fmt.Errorf("ttl_minutes must be positive"))
+	ttl, err := walcli.TTLFromMinutes(body.TTLMinutes)
+	if err != nil {
+		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
 	expires, err := r.services.Sandbox.Extend(c.Request.Context(), branchID, ttl)

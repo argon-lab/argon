@@ -551,6 +551,15 @@ func (s *Services) ResolveBranch(projectName, branchName string) (*wal.Branch, e
 	return branch, nil
 }
 
+// MaxSandboxTTL is the longest lifetime a sandbox can be given or extended to.
+const MaxSandboxTTL = sandbox.MaxTTL
+
+// TTLFromMinutes converts a request's ttl_minutes into a sandbox TTL, refusing
+// values that are not positive or that exceed the one-year limit.
+func TTLFromMinutes(minutes float64) (time.Duration, error) {
+	return sandbox.TTLFromMinutes(minutes)
+}
+
 // CreateSandbox returns the URI to hand to the caller at creation time.
 func (s *Services) CreateSandbox(ctx context.Context, projectID, parentID, name string, ttl time.Duration, credential bool) (*sandbox.Info, string, error) {
 	if credential {
