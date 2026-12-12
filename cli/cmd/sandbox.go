@@ -301,13 +301,13 @@ var sandboxSweepCmd = &cobra.Command{
 			return fmt.Errorf("sweep failed: %w", err)
 		}
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"reaped": report.Reaped, "skipped": report.Skipped})
+			return writeJSON(cmd, report)
 		}
 		for _, name := range report.Reaped {
 			fmt.Printf("Reaped %s\n", name)
 		}
 		for _, s := range report.Skipped {
-			fmt.Printf("Skipped %s\n", s)
+			fmt.Printf("Skipped %s (%s)\n", s.Branch, s.Reason)
 		}
 		if len(report.Reaped) == 0 && len(report.Skipped) == 0 {
 			fmt.Println("Nothing expired.")
