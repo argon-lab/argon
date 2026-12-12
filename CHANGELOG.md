@@ -16,6 +16,9 @@ entry — a synchronization barrier, not in-proxy capture).
 - `examples/mongoose-branch/demo.mjs` writes through Mongoose in a checked-out
   branch, reviews its document diff, and verifies the merge on `main`.
   ([#77](https://github.com/argon-lab/argon/issues/77))
+- `examples/sandbox-ttl/demo.sh` creates a TTL sandbox, reviews one captured
+  write, and verifies that discarding it leaves `main` unchanged.
+  ([#77](https://github.com/argon-lab/argon/issues/77))
 
 - `argon_undo` takes an optional `merge_plan_id` to revert exactly the
   changes an applied merge made, as REST and `argon undo --merge` already
