@@ -149,7 +149,8 @@ func TestSource_NoArgonPathDropsOrRewritesIt(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, report.Reaped)
 		require.Len(t, report.Skipped, 1, "the sweep reports what it would not drop")
-		require.Contains(t, report.Skipped[0], "refusing to drop")
+		require.Equal(t, "tampered", report.Skipped[0].Branch)
+		require.Contains(t, report.Skipped[0].Reason, "refusing to drop")
 		intact("sweep of a branch record naming the source")
 
 		// The follower also checks for a live checkout on main. Stop it
