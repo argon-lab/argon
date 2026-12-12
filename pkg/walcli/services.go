@@ -492,7 +492,7 @@ func (s *Services) RunSandboxSweeper(ctx context.Context) {
 					fmt.Fprintf(os.Stderr, "sandbox sweep: %v\n", err)
 				} else {
 					for _, skipped := range report.Skipped {
-						fmt.Fprintf(os.Stderr, "sandbox sweep skipped: %s\n", skipped)
+						fmt.Fprintf(os.Stderr, "sandbox sweep skipped: %s (%s)\n", skipped.Branch, skipped.Reason)
 					}
 				}
 			}

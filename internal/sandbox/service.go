@@ -253,10 +253,16 @@ func (s *Service) discard(ctx context.Context, branchID string, expiredBefore *t
 	return s.branches.DeleteBranchByID(branch.ID)
 }
 
+// SkippedSandbox identifies an expired sandbox and why it could not be reaped.
+type SkippedSandbox struct {
+	Branch string `json:"branch"`
+	Reason string `json:"reason"`
+}
+
 // SweepReport summarizes one reaping pass.
 type SweepReport struct {
-	Reaped  []string // branch names removed
-	Skipped []string // expired but blocked (e.g. live children)
+	Reaped  []string         `json:"reaped"`
+	Skipped []SkippedSandbox `json:"skipped"`
 }
 
 // Sweep discards every expired sandbox in a project. Expired sandboxes
@@ -268,13 +274,13 @@ func (s *Service) Sweep(ctx context.Context, projectID string) (*SweepReport, er
 	}
 
 	now := time.Now()
-	report := &SweepReport{}
+	report := &SweepReport{Reaped: []string{}, Skipped: []SkippedSandbox{}}
 	for _, branch := range branches {
 		if !branch.IsExpired(now) {
 			continue
 		}
 		if err := s.discard(ctx, branch.ID, &now); err != nil {
-			report.Skipped = append(report.Skipped, fmt.Sprintf("%s (%v)", branch.Name, err))
+			report.Skipped = append(report.Skipped, SkippedSandbox{Branch: branch.Name, Reason: err.Error()})
 			continue
 		}
 		report.Reaped = append(report.Reaped, branch.Name)

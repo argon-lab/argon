@@ -437,10 +437,17 @@ argon doctor --output json          # actual temporary write/capture probe
 argon status --output json          # read-only checks, last reported capture status
 argon projects list --output json   # {"projects": [...]}
 argon branches list -p P --output json
+argon sandbox sweep -p P --output json
 argon merge preview -p P -b B --output json  # {"plan": {"id": ...}}
 argon gc -p P --dry-run --output json             # {"dry_run": ..., "branches": [...], "entries_removed": ...}
 argon restore preview -p P -b B --lsn N --output json  # {"branch": ..., "target_lsn": ...}
 ```
+
+`sandbox sweep --output json` returns two arrays. `reaped` lists the names of
+discarded sandboxes. Each entry in `skipped` gives the branch and the reason
+it could not be discarded, for example
+`{"branch":"sb1","reason":"cannot delete branch with active children"}`.
+If nothing expired, the result is `{"reaped":[],"skipped":[]}`.
 
 Doctor/status return nonzero when readiness fails. They apply the same
 health checks to followed projects as `source status`. For ordinary

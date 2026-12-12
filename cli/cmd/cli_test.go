@@ -158,6 +158,64 @@ func TestSandboxCredentialCLI(t *testing.T) {
 	}
 }
 
+func TestSandboxSweepCLI(t *testing.T) {
+	uri := os.Getenv("ARGON_TEST_MONGODB_URI")
+	if uri == "" {
+		t.Skip("set ARGON_TEST_MONGODB_URI to run the MongoDB integration workflow")
+	}
+	t.Setenv("ARGON_METADATA_DB", "argon_cli_sweep_"+primitive.NewObjectID().Hex())
+	ctx := context.Background()
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata := client.Database(metadataDatabase())
+	t.Cleanup(func() {
+		_ = metadata.Drop(ctx)
+		_ = client.Disconnect(ctx)
+	})
+
+	call := func(args ...string) map[string]any {
+		t.Helper()
+		stdout, stderr, err := invokeCLI(t, uri, append(args, "-o", "json")...)
+		if err != nil {
+			t.Fatalf("%v failed: %v %s", args, err, stderr)
+		}
+		var result map[string]any
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+			t.Fatalf("%v output is not one JSON value: %v", args, err)
+		}
+		return result
+	}
+	const project = "sweep"
+	call("projects", "create", project)
+	empty := call("sandbox", "sweep", "-p", project)
+	if !reflect.DeepEqual(empty["reaped"], []any{}) || !reflect.DeepEqual(empty["skipped"], []any{}) {
+		t.Errorf("empty sweep must return two empty arrays: %v", empty)
+	}
+
+	box := call("sandbox", "create", "-p", project, "--name", "sb1")
+	physical := client.Database(box["physical_db"].(string))
+	t.Cleanup(func() { _ = physical.Drop(ctx) })
+	call("branches", "create", "child", "-p", project, "--from", "sb1")
+	// Expire the parent only after its child exists, without racing a short TTL.
+	updated, err := metadata.Collection("wal_branches").UpdateOne(ctx,
+		bson.M{"_id": box["branch_id"]}, bson.M{"$set": bson.M{"expires_at": time.Unix(1, 0)}})
+	if err != nil || updated.MatchedCount != 1 {
+		t.Fatalf("expire sb1: %v %v", updated, err)
+	}
+
+	blocked := call("sandbox", "sweep", "-p", project)
+	wantSkipped := []any{map[string]any{"branch": "sb1", "reason": "cannot delete branch with active children"}}
+	if !reflect.DeepEqual(blocked["reaped"], []any{}) || !reflect.DeepEqual(blocked["skipped"], wantSkipped) {
+		t.Errorf("expected no reaped branches and skipped %v, got %v", wantSkipped, blocked)
+	}
+	stdout, stderr, err := invokeCLI(t, uri, "sandbox", "sweep", "-p", project)
+	if err != nil || stdout != "Skipped sb1 (cannot delete branch with active children)\n" {
+		t.Fatalf("unexpected sweep table output: %q (%v %s)", stdout, err, stderr)
+	}
+}
+
 func TestCLIPinnedWorkflowJSON(t *testing.T) {
 	uri := os.Getenv("ARGON_TEST_MONGODB_URI")
 	if uri == "" {
