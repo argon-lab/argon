@@ -218,6 +218,9 @@ guaranteed, what it costs the source and what stops it.
 ```
 argon time-travel info  -p P -b B
 argon time-travel query -p P -b B --lsn N [-c collection]
+    Without -c, list document counts by collection. With -c, print one JSON
+    document per line, ordered by storage key, so the output can go directly
+    to jq. Use -o json for a single object with the LSN and query results.
 
 argon undo -p P -b B --from-lsn N [--to-lsn M] [--actor A] [--dry-run]
     Revert a range by restoring pre-images — append-only, never rewrites

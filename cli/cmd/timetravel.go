@@ -1,7 +1,10 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -123,9 +126,11 @@ var timeTravelQueryCmd = &cobra.Command{
 			if jsonOutput(cmd) {
 				return writeJSON(cmd, map[string]any{"lsn": lsn, "collection": collection, "documents": state})
 			}
-			fmt.Printf("Collection %s at LSN %d: %d documents\n", collection, lsn, len(state))
-			for id := range state {
-				fmt.Println(id)
+			enc := json.NewEncoder(cmd.OutOrStdout())
+			for _, id := range slices.Sorted(maps.Keys(state)) {
+				if err := enc.Encode(state[id]); err != nil {
+					return err
+				}
 			}
 		} else {
 			// Through the time-travel service, like the single-collection
