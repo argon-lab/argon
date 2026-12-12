@@ -13,6 +13,10 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- `examples/mongoose-branch/demo.mjs` writes through Mongoose in a checked-out
+  branch, reviews its document diff, and verifies the merge on `main`.
+  ([#77](https://github.com/argon-lab/argon/issues/77))
+
 - `argon_undo` takes an optional `merge_plan_id` to revert exactly the
   changes an applied merge made, as REST and `argon undo --merge` already
   could; `from_lsn` is then not required. It cannot be combined with
