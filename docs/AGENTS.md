@@ -89,8 +89,14 @@ claude mcp add argon -- argon mcp
 
 Sixteen tools: sandbox create/discard/keep/extend · project list · branch
 list · connect · diff · merge preview/apply · undo · snapshot create · pin
-create/list/sandbox · time-travel query. The server runs a capture ingester
+create/list/sandbox · time_travel_query. The server runs a capture ingester
 for every sandbox it hands out — no extra process.
+
+`argon_time_travel_query` reads one collection as it was at an earlier `lsn`
+(default: the branch head), paged with `skip` and `limit`. Like `argon_diff`,
+it refuses to read a branch whose capture is incomplete. Documents come back
+as relaxed Extended JSON with their keys in sorted order at every level, so
+the same read gives the same bytes.
 
 `argon_undo` reverts an LSN range (`from_lsn`, optional `to_lsn` and `actor`)
 or, with `merge_plan_id` (the plan ID `argon_merge_preview` returns and

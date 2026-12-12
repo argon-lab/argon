@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -500,7 +501,7 @@ func toolTimeTravelQuery(ctx context.Context, s *Server, args map[string]interfa
 	page, total := s.services.TimeTravel.PageDocuments(docsByID, skip, limit)
 	documents := make([]json.RawMessage, 0, len(page))
 	for _, doc := range page {
-		raw, err := bson.MarshalExtJSON(doc, false, false)
+		raw, err := sortedExtJSON(doc)
 		if err != nil {
 			return "", err
 		}
@@ -513,6 +514,24 @@ func toolTimeTravelQuery(ctx context.Context, s *Server, args map[string]interfa
 		return "", err
 	}
 	return string(out), nil
+}
+
+// sortedExtJSON renders a document as relaxed Extended JSON with its keys in
+// sorted order at every level. bson.M marshals in random order, so the text is
+// decoded into maps (numbers kept as written, so an int64 above 2^53 keeps
+// every digit) and encoded again; encoding/json sorts map keys, as REST does.
+func sortedExtJSON(doc interface{}) (json.RawMessage, error) {
+	raw, err := bson.MarshalExtJSON(doc, false, false)
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v interface{}
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
 }
 
 func toolBranchList(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {

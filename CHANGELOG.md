@@ -31,7 +31,8 @@ entry — a synchronization barrier, not in-proxy capture).
   a collection as it was at an earlier LSN, as
   `GET .../branches/:branch/time-travel/query` does, so an agent can ask what
   a document looked like before its change without leaving MCP. Documents come
-  back as relaxed Extended JSON.
+  back as relaxed Extended JSON with their keys sorted. Like `argon_diff`, it
+  refuses to read a branch whose capture is incomplete.
   ([#254](https://github.com/argon-lab/argon/issues/254))
 - The MCP server has an `argon_project_list` tool (read-only) that returns the
   projects, as `GET /api/v1/projects` does, so an agent that was not told a

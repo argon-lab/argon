@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -196,4 +197,81 @@ func TestTimeTravelQuery(t *testing.T) {
 	assert.NotNil(t, empty.Documents)
 	assert.Empty(t, empty.Documents)
 	assert.Equal(t, 0, empty.Total)
+}
+
+// The tool runs the capture barrier before it reads, so a write through the
+// sandbox is in the very next answer, with no retry.
+func TestTimeTravelQueryReadsItsOwnWrites(t *testing.T) {
+	e := newEngine(t)
+	t.Setenv("MONGODB_URI", replicaSet)
+	c := serve(t, func(in io.Reader, out io.Writer) *Server { return NewLazy(e.connect, in, out) })
+	text, failed := c.tool("argon_project_list", map[string]any{})
+	require.False(t, failed, text)
+	services := e.services.Load()
+	require.NotNil(t, services)
+	project, err := services.Projects.CreateProject("shop")
+	require.NoError(t, err)
+	text, failed = c.tool("argon_sandbox_create", map[string]any{"project": "shop", "name": "run-1"})
+	require.False(t, failed, text)
+	branch, err := services.Branches.GetBranch(project.ID, "run-1")
+	require.NoError(t, err)
+	orders := services.Client.Database(branch.PhysicalDB).Collection("orders")
+	for i := 1; i <= 5; i++ {
+		_, err = orders.InsertOne(t.Context(), bson.M{"_id": fmt.Sprintf("o%d", i)})
+		require.NoError(t, err)
+		text, failed := c.tool("argon_time_travel_query", map[string]any{"project": "shop", "branch": "run-1", "collection": "orders"})
+		require.False(t, failed, text)
+		var reply timeTravelReply
+		require.NoError(t, json.Unmarshal([]byte(text), &reply), text)
+		require.Equal(t, i, reply.Total, "insert %d is in the next read", i)
+	}
+}
+
+// Documents come back with their keys sorted at every level, so the same read
+// gives the same bytes, and an int64 above 2^53 keeps all its digits.
+func TestTimeTravelQueryDocumentsAreDeterministic(t *testing.T) {
+	e := newEngine(t)
+	t.Setenv("MONGODB_URI", replicaSet)
+	c := serve(t, func(in io.Reader, out io.Writer) *Server { return NewLazy(e.connect, in, out) })
+	text, failed := c.tool("argon_project_list", map[string]any{})
+	require.False(t, failed, text)
+	services := e.services.Load()
+	require.NotNil(t, services)
+	project, err := services.Projects.CreateProject("shop")
+	require.NoError(t, err)
+	text, failed = c.tool("argon_sandbox_create", map[string]any{"project": "shop", "name": "run-1"})
+	require.False(t, failed, text)
+	branch, err := services.Branches.GetBranch(project.ID, "run-1")
+	require.NoError(t, err)
+	orders := services.Client.Database(branch.PhysicalDB).Collection("orders")
+	_, err = orders.InsertOne(t.Context(), bson.M{
+		"_id": "o1", "zeta": "z", "alpha": "a", "mid": int32(3), "big": int64(9007199254740993),
+		"note": "<b>&", "nested": bson.M{"y": 1, "x": 2, "b": bson.M{"q": 1, "p": 2}, "a": 3},
+	})
+	require.NoError(t, err)
+
+	read := func() string {
+		t.Helper()
+		text, failed := c.tool("argon_time_travel_query", map[string]any{"project": "shop", "branch": "run-1", "collection": "orders"})
+		require.False(t, failed, text)
+		var reply timeTravelReply
+		require.NoError(t, json.Unmarshal([]byte(text), &reply), text)
+		require.Len(t, reply.Documents, 1)
+		return string(reply.Documents[0])
+	}
+	first := read()
+	for i := 0; i < 10; i++ {
+		require.Equal(t, first, read(), "read %d", i)
+	}
+	require.Contains(t, first, `9007199254740993`)
+	want := `{"_id":"o1","alpha":"a","big":9007199254740993,"mid":3,` +
+		`"nested":{"a":3,"b":{"p":2,"q":1},"x":2,"y":1},"note":"\u003cb\u003e\u0026","zeta":"z"}`
+	require.Equal(t, want, first)
+	// Keys appear in sorted order in the text itself.
+	last := -1
+	for _, k := range []string{`"_id"`, `"alpha"`, `"big"`, `"mid"`, `"nested"`, `"note"`, `"zeta"`} {
+		idx := strings.Index(first, k)
+		require.Greater(t, idx, last, "%s in order in %s", k, first)
+		last = idx
+	}
 }
