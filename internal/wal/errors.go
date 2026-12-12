@@ -3,6 +3,8 @@ package wal
 import (
 	"errors"
 	"fmt"
+
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 // WAL-specific error types for better error handling and recovery
@@ -37,6 +39,29 @@ var (
 	ErrRestoreValidation   = errors.New("restore validation failed")
 	ErrIncompatibleRestore = errors.New("incompatible restore operation")
 )
+
+// WrapNotFound describes a failed lookup of what, such as `branch "dev"` or
+// `merge plan 64f0...`. When err says the thing is not there (the driver's
+// "no documents", ErrBranchNotFound or ErrProjectNotFound), the message is
+// one sentence, "<what> not found", instead of repeating err's own text.
+// Any other error keeps its text: "<what> not found: <err>". Either way
+// errors.Is still matches err.
+func WrapNotFound(what string, err error) error {
+	if errors.Is(err, mongo.ErrNoDocuments) || errors.Is(err, ErrBranchNotFound) || errors.Is(err, ErrProjectNotFound) {
+		return &notFoundError{what: what, err: err}
+	}
+	return fmt.Errorf("%s not found: %w", what, err)
+}
+
+// notFoundError reads as "<what> not found" and unwraps to the lookup's error.
+type notFoundError struct {
+	what string
+	err  error
+}
+
+func (e *notFoundError) Error() string { return e.what + " not found" }
+
+func (e *notFoundError) Unwrap() error { return e.err }
 
 // WALError provides structured error information
 type WALError struct {

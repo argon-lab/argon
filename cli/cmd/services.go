@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/argon-lab/argon/v2/pkg/walcli"
@@ -77,4 +78,10 @@ func closeCommandServices() error {
 	}
 	commandServices = nil
 	return errors.Join(failures...)
+}
+
+// notFound reports a lookup that found nothing as one sentence, such as
+// `branch "dev" not found`; see walcli.WrapNotFound.
+func notFound(err error, format string, args ...any) error {
+	return walcli.WrapNotFound(fmt.Sprintf(format, args...), err)
 }
