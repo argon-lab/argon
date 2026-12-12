@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Entry, UndoResult } from "../api";
-import { useReadOnly, useNativeConnections, useDemo } from "../hooks";
+import { useReadOnly, useNativeConnections, useDemo, useTitle } from "../hooks";
 import {
   actorColor,
   Badge,
@@ -919,6 +919,7 @@ function AgentLens({
 
 export default function Branch() {
   const { project = "", branch = "" } = useParams();
+  useTitle(`${project} / ${branch} · Argon`);
   const [actors, setActors] = useState<string[]>([]);
   const [undoRequest, setUndoRequest] = useState<UndoRequest | null>(null);
   const undoRef = useRef<HTMLDivElement>(null);

@@ -1,10 +1,12 @@
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
+import { useTitle } from "../hooks";
 import { Badge, ErrorNote, Loading, Panel } from "../ui";
 
 export default function MergePlans() {
   const { project = "" } = useParams();
+  useTitle(`Merge plans · ${project} · Argon`);
   const q = useQuery({
     queryKey: ["plans", project],
     queryFn: () => api.mergePlans(project),

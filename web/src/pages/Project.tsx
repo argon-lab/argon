@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, Branch } from "../api";
-import { useDemo, useReadOnly, useNativeConnections } from "../hooks";
+import { useDemo, useReadOnly, useNativeConnections, useTitle } from "../hooks";
 import {
   Badge,
   Button,
@@ -484,6 +484,7 @@ function AgentScenario({ project }: { project: string }) {
 
 export default function Project() {
   const { project = "" } = useParams();
+  useTitle(`${project} · Argon`);
   const readOnly = useReadOnly();
   const demo = useDemo();
   const native = useNativeConnections();

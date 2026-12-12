@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import { useReadOnly } from "../hooks";
+import { useReadOnly, useTitle } from "../hooks";
 import {
   Badge,
   ConfirmButton,
@@ -16,6 +16,7 @@ import {
 
 export default function MergePlan() {
   const { project = "", id = "" } = useParams();
+  useTitle(`Merge plan ${id.length > 8 ? id.slice(0, 8) + "…" : id} · Argon`);
   const readOnly = useReadOnly();
   const qc = useQueryClient();
   const q = useQuery({
