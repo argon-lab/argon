@@ -309,12 +309,14 @@ export const api = {
   undo: (
     p: string,
     b: string,
-    args: {
-      from_lsn: number;
-      to_lsn?: number;
-      actor?: string;
-      dry_run: boolean;
-    },
+    args:
+      | {
+          from_lsn: number;
+          to_lsn?: number;
+          actor?: string;
+          dry_run: boolean;
+        }
+      | { merge_plan_id: string; dry_run: boolean },
   ) =>
     post<UndoResult>(
       `/api/v1/projects/${enc(p)}/branches/${enc(b)}/undo`,

@@ -2,10 +2,11 @@ import { LocalLink, track } from "../funnel";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
+import { api, type UndoResult } from "../api";
 import { useReadOnly } from "../hooks";
 import {
   Badge,
+  Button,
   ConfirmButton,
   ErrorNote,
   Json,
@@ -23,6 +24,7 @@ export default function MergePlan() {
     queryFn: () => api.mergePlan(id),
   });
   const [strategy, setStrategy] = useState("");
+  const [undoReview, setUndoReview] = useState<UndoResult | null>(null);
 
   const apply = useMutation({
     mutationFn: () => api.mergeApply(id, strategy || undefined),
@@ -34,8 +36,31 @@ export default function MergePlan() {
     },
   });
 
+  // An applied merge is reverted on the branch it was applied to.
+  const target = q.data?.target_branch ?? "";
+  const undoDryRun = useMutation({
+    mutationFn: () =>
+      api.undo(project, target, { merge_plan_id: id, dry_run: true }),
+    onSuccess: (res) => setUndoReview(res),
+  });
+  const undoApply = useMutation({
+    mutationFn: () =>
+      api.undo(project, target, { merge_plan_id: id, dry_run: false }),
+    onSuccess: () => {
+      setUndoReview(null);
+      qc.invalidateQueries({ queryKey: ["plan", id] });
+      qc.invalidateQueries({ queryKey: ["plans", project] });
+      qc.invalidateQueries({ queryKey: ["branches", project] });
+      qc.invalidateQueries({ queryKey: ["entries", project, target] });
+      qc.invalidateQueries({ queryKey: ["history-asc", project, target] });
+      qc.invalidateQueries({ queryKey: ["branch", project, target] });
+      qc.invalidateQueries({ queryKey: ["tt-info", project, target] });
+    },
+  });
+
   const conflicts = q.data?.conflicts ?? [];
   const canApply = q.data?.status === "pending" && !q.data.write_back_guidance;
+  const canUndo = q.data?.status === "applied";
 
   return (
     <div className="space-y-6">
@@ -122,6 +147,57 @@ export default function MergePlan() {
             {apply.isError && (
               <div className="mt-2">
                 <ErrorNote error={apply.error} />
+              </div>
+            )}
+            {!readOnly && canUndo && (
+              <div className="mt-4 border-t border-brand-edge pt-4">
+                {undoReview === null ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      disabled={undoDryRun.isPending || undoApply.isPending}
+                      onClick={() => undoDryRun.mutate()}
+                    >
+                      Undo this merge
+                    </Button>
+                    <span className="font-mono text-xs text-brand-muted">
+                      previews the revert first; nothing changes until you
+                      confirm
+                    </span>
+                  </div>
+                ) : (
+                  <div className="space-y-2 text-sm">
+                    <p className="font-mono text-xs">
+                      Undo preview: {undoReview.compensations} documents would
+                      be reverted
+                      {undoReview.conflicts > 0 &&
+                        `, ${undoReview.conflicts} conflicts`}
+                      {undoReview.unrecoverable > 0 &&
+                        `, ${undoReview.unrecoverable} unrecoverable`}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <ConfirmButton
+                        disabled={undoApply.isPending}
+                        onConfirm={() => undoApply.mutate()}
+                      >
+                        confirm undo
+                      </ConfirmButton>
+                      <Button
+                        disabled={undoApply.isPending}
+                        onClick={() => setUndoReview(null)}
+                      >
+                        cancel
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {undoDryRun.isError && <ErrorNote error={undoDryRun.error} />}
+                {undoApply.isError && <ErrorNote error={undoApply.error} />}
+                {undoApply.isSuccess && (
+                  <p className="mt-2 font-mono text-xs text-brand-primary">
+                    reverted {undoApply.data.restored ?? 0} restored,{" "}
+                    {undoApply.data.deleted ?? 0} deleted
+                  </p>
+                )}
               </div>
             )}
             {q.data.write_back_guidance && (
