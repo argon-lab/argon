@@ -154,11 +154,11 @@ var timeTravelQueryCmd = &cobra.Command{
 func init() {
 	// Add flags
 	timeTravelInfoCmd.Flags().StringP("project", "p", "", "Project name (required)")
-	timeTravelInfoCmd.Flags().StringP("branch", "b", "main", "Branch name (default: main)")
+	timeTravelInfoCmd.Flags().StringP("branch", "b", "main", "Branch name")
 	_ = timeTravelInfoCmd.MarkFlagRequired("project")
 
 	timeTravelQueryCmd.Flags().StringP("project", "p", "", "Project name (required)")
-	timeTravelQueryCmd.Flags().StringP("branch", "b", "main", "Branch name (default: main)")
+	timeTravelQueryCmd.Flags().StringP("branch", "b", "main", "Branch name")
 	timeTravelQueryCmd.Flags().String("lsn", "", "LSN to query (required)")
 	timeTravelQueryCmd.Flags().StringP("collection", "c", "", "Collection name")
 	_ = timeTravelQueryCmd.MarkFlagRequired("project")
