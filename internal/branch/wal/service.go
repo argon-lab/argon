@@ -54,6 +54,9 @@ func NotFound(err error) error { return notFound(err) }
 // ErrBranchExists reports that the project already has a branch of that name.
 var ErrBranchExists = errors.New("branch already exists")
 
+// ErrBranchNameEmpty reports a branch name that is blank after trimming.
+var ErrBranchNameEmpty = errors.New("branch name must not be empty")
+
 // SetDeleteGuard registers a check that can refuse DeleteBranch.
 func (s *BranchService) SetDeleteGuard(guard func(branchID string) error) {
 	s.deleteGuard = guard
@@ -262,6 +265,9 @@ func (s *BranchService) CreateCredentialSandbox(projectID, name, parentID string
 }
 
 func (s *BranchService) createBranch(projectID, name, parentID string, credentialExpiry *time.Time) (*wal.Branch, error) {
+	if strings.TrimSpace(name) == "" {
+		return nil, ErrBranchNameEmpty
+	}
 	// The usual answer for a name in use. Creates that arrive together all
 	// pass this check; the unique index decides among them in insertBranch.
 	existing, _ := s.GetBranch(projectID, name)
@@ -762,6 +768,11 @@ func (s *BranchService) ForceDeleteBranch(projectID, name string) error {
 
 // CreateBranchWithData creates a branch with specific metadata
 func (s *BranchService) CreateBranchWithData(branch *wal.Branch) error {
+	// Pins and LSN restores build the branch themselves rather than going
+	// through createBranch, so the blank-name rule is repeated here.
+	if strings.TrimSpace(branch.Name) == "" {
+		return ErrBranchNameEmpty
+	}
 	// Check if branch already exists
 	existing, _ := s.GetBranch(branch.ProjectID, branch.Name)
 	if existing != nil {

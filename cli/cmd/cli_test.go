@@ -963,3 +963,36 @@ func TestCLIMCPConnectsWhenMongoDBBecomesReachable(t *testing.T) {
 		t.Fatalf("the sandbox's capture should be recorded as stopped: count=%d error=%v", stopped, err)
 	}
 }
+
+func TestCLIRejectsBlankNames(t *testing.T) {
+	uri := os.Getenv("ARGON_TEST_AUTH_MONGODB_URI")
+	if uri == "" {
+		t.Skip("set ARGON_TEST_AUTH_MONGODB_URI to test blank names")
+	}
+	metadata := "argon_cli_blankname_" + primitive.NewObjectID().Hex()
+	t.Setenv("ARGON_METADATA_DB", metadata)
+	ctx := context.Background()
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = client.Database(metadata).Drop(ctx)
+		_ = client.Disconnect(ctx)
+	})
+	for _, name := range []string{"", "  "} {
+		out, stderr, err := invokeCLI(t, uri, "projects", "create", name)
+		if err == nil || !strings.Contains(out+stderr, "project name must not be empty") {
+			t.Fatalf("projects create %q: err=%v out=%q stderr=%q", name, err, out, stderr)
+		}
+	}
+	if _, stderr, err := invokeCLI(t, uri, "projects", "create", "blankname"); err != nil {
+		t.Fatalf("create project: %v %s", err, stderr)
+	}
+	for _, name := range []string{"", "  "} {
+		out, stderr, err := invokeCLI(t, uri, "branches", "create", "-p", "blankname", name)
+		if err == nil || !strings.Contains(out+stderr, "branch name must not be empty") {
+			t.Fatalf("branches create %q: err=%v out=%q stderr=%q", name, err, out, stderr)
+		}
+	}
+}

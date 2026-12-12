@@ -131,7 +131,7 @@ func (s *Service) CreateBranchAtLSN(projectID, sourceBranchID, newBranchName str
 // LSN may legitimately lie above a reset head.
 func (s *Service) CreateBranchFromPin(projectID, sourceBranchID, newBranchName string, pinnedLSN int64) (*wal.Branch, error) {
 	if newBranchName == "" {
-		return nil, fmt.Errorf("branch name must not be empty")
+		return nil, branchwal.ErrBranchNameEmpty
 	}
 	sourceBranch, err := s.branches.GetBranchByID(sourceBranchID)
 	if err != nil {

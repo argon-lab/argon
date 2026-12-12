@@ -20,6 +20,7 @@ var (
 
 	// Branch and project errors
 	ErrBranchNotFound     = errors.New("branch not found")
+	ErrProjectNameEmpty   = errors.New("project name must not be empty")
 	ErrProjectNotFound    = errors.New("project not found")
 	ErrBranchExists       = errors.New("branch already exists")
 	ErrProjectExists      = errors.New("project already exists")
