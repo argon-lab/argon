@@ -217,10 +217,16 @@ guaranteed, what it costs the source and what stops it.
 
 ```
 argon time-travel info  -p P -b B
-argon time-travel query -p P -b B --lsn N [-c collection]
+argon time-travel query -p P -b B [--lsn N] [-c collection [--limit N] [--skip N]]
+    Omit --lsn to query the current branch head; --lsn 0 still selects LSN zero.
     Without -c, list document counts by collection. With -c, print one JSON
-    document per line, ordered by storage key, so the output can go directly
-    to jq. Use -o json for a single object with the LSN and query results.
+    document per line in storage-key order, after skipping --skip documents
+    (default 0). Return up to --limit documents (default 50, maximum 500).
+    As with REST, negative skips are treated as zero, and a limit outside
+    1–500 is treated as 500. Both flags apply only with -c.
+    The default output prints the LSN and, with -c, the total to stderr to
+    keep stdout pipeable. Use -o json for one object with the LSN and query
+    results; with -c, total counts all matching documents before pagination.
 
 argon undo -p P -b B --from-lsn N [--to-lsn M] [--actor A] [--dry-run]
     Revert a range by restoring pre-images — append-only, never rewrites

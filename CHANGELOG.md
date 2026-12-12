@@ -38,6 +38,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- `argon time-travel query` defaults to the branch head unless `--lsn` is
+  given. With a collection, it supports `--limit` (default 50) and `--skip`
+  and reports the total before pagination.
+  ([#290](https://github.com/argon-lab/argon/issues/290))
+
 - `argon sandbox extend -p P -b S --ttl 2h` sets a sandbox's expiry to now
   plus the TTL, as REST and `argon_sandbox_extend` already could. It refuses
   a branch that is not a sandbox and a non-positive `--ttl`, and supports
