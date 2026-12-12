@@ -72,6 +72,11 @@ entry — a synchronization barrier, not in-proxy capture).
   projects and for the branch lookups in merge, pin and snapshot.
   `errors.Is` still matches the original error.
   ([#288](https://github.com/argon-lab/argon/issues/288))
+- `argon source status -o json` leaves out `last_captured_at` and
+  `last_event_at` until they have a value, instead of reporting
+  `0001-01-01T00:00:00Z`, the same fix
+  [#286](https://github.com/argon-lab/argon/issues/286) made for
+  `GET /api/v1/status/ingesters`.
 
 ## [2.13.3] - 2026-12-02
 
