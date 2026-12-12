@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 
@@ -36,4 +37,13 @@ export function useNativeConnections(): boolean {
   return (
     !!meta.data && !meta.data.demo && meta.data.native_connections !== false
   );
+}
+
+export function useTitle(title: string): void {
+  useEffect(() => {
+    document.title = title;
+    return () => {
+      document.title = "Argon Console";
+    };
+  }, [title]);
 }

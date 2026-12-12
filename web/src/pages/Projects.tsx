@@ -2,10 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import { useReadOnly, useDemo } from "../hooks";
+import { useReadOnly, useDemo, useTitle } from "../hooks";
 import { Button, ErrorNote, Loading, Mono, Panel, TextInput } from "../ui";
 
 export default function Projects() {
+  useTitle("Projects · Argon");
   const q = useQuery({ queryKey: ["projects"], queryFn: api.projects });
   const readOnly = useReadOnly();
   const demo = useDemo();
