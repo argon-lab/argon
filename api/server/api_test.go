@@ -645,3 +645,29 @@ func TestAPI_SandboxCreateRefusalStatuses(t *testing.T) {
 	require.Equal(t, http.StatusUnprocessableEntity, code)
 	require.Contains(t, resp["error"], "does not enforce authentication")
 }
+
+func TestCreateProjectAndBranchRejectBlankNames(t *testing.T) {
+	dbName := fmt.Sprintf("argon_api_blank_%d", time.Now().UnixNano())
+	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = services.Client.Database(dbName).Drop(context.Background())
+	})
+	router := NewRouter(services)
+	t.Cleanup(router.Shutdown)
+
+	// An empty name fails binding; a whitespace-only name reaches the
+	// service and comes back with the shared blank-name message.
+	code, _ := do(t, router, "POST", "/api/v1/projects", map[string]string{"name": ""})
+	require.Equal(t, http.StatusBadRequest, code)
+	code, resp := do(t, router, "POST", "/api/v1/projects", map[string]string{"name": "  "})
+	require.Equal(t, http.StatusBadRequest, code, "%v", resp)
+	require.Contains(t, resp["error"], "project name must not be empty")
+	code, resp = do(t, router, "POST", "/api/v1/projects", map[string]string{"name": "blankname"})
+	require.Equal(t, http.StatusCreated, code, "%v", resp)
+	code, _ = do(t, router, "POST", "/api/v1/projects/blankname/branches", map[string]string{"name": ""})
+	require.Equal(t, http.StatusBadRequest, code)
+	code, resp = do(t, router, "POST", "/api/v1/projects/blankname/branches", map[string]string{"name": "  "})
+	require.Equal(t, http.StatusBadRequest, code, "%v", resp)
+	require.Contains(t, resp["error"], "branch name must not be empty")
+}

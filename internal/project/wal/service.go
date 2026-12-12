@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	branchwal "github.com/argon-lab/argon/v2/internal/branch/wal"
@@ -65,6 +66,9 @@ func NewProjectService(db *mongo.Database, walService *wal.Service, branchServic
 // loses there, or fails earlier, removes the record and main branch it made:
 // they belong to a project ID nothing else has seen.
 func (s *ProjectService) CreateProject(name string) (*wal.Project, error) {
+	if strings.TrimSpace(name) == "" {
+		return nil, wal.ErrProjectNameEmpty
+	}
 	ctx := context.Background()
 
 	if existing, _ := s.GetProjectByName(name); existing != nil {
