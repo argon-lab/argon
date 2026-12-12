@@ -255,6 +255,8 @@ func (r *Router) stopIngester(branchID string) error {
 // server cannot fulfil as asked, and anything else is a server error.
 func sandboxCreateStatus(err error) int {
 	switch {
+	case errors.Is(err, walcli.ErrBranchNameEmpty):
+		return http.StatusBadRequest
 	case errors.Is(err, walcli.ErrBranchExists):
 		return http.StatusConflict
 	case errors.Is(err, walcli.ErrCredentialUnavailable):
@@ -307,7 +309,11 @@ func (r *Router) createProject(c *gin.Context) {
 	}
 	project, err := r.services.Projects.CreateProject(body.Name)
 	if err != nil {
-		abortErr(c, http.StatusConflict, err)
+		status := http.StatusConflict
+		if errors.Is(err, walcli.ErrProjectNameEmpty) {
+			status = http.StatusBadRequest
+		}
+		abortErr(c, status, err)
 		return
 	}
 	c.JSON(http.StatusCreated, project)
@@ -358,7 +364,11 @@ func (r *Router) createBranch(c *gin.Context) {
 	}
 	branch, err := r.services.Branches.CreateBranch(projectID, body.Name, parent.ID)
 	if err != nil {
-		abortErr(c, http.StatusConflict, err)
+		status := http.StatusConflict
+		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+			status = http.StatusBadRequest
+		}
+		abortErr(c, status, err)
 		return
 	}
 	c.JSON(http.StatusCreated, branch)
@@ -615,7 +625,11 @@ func (r *Router) branchFromPin(c *gin.Context) {
 	}
 	branch, err := r.services.Restore.CreateBranchFromPin(projectID, pin.BranchID, body.Name, pin.LSN)
 	if err != nil {
-		abortErr(c, http.StatusConflict, err)
+		status := http.StatusConflict
+		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+			status = http.StatusBadRequest
+		}
+		abortErr(c, status, err)
 		return
 	}
 	c.JSON(http.StatusCreated, branch)
@@ -656,7 +670,11 @@ func (r *Router) sandboxFromPin(c *gin.Context) {
 	}
 	branch, err := r.services.Restore.CreateBranchFromPin(projectID, pin.BranchID, name, pin.LSN)
 	if err != nil {
-		abortErr(c, http.StatusConflict, err)
+		status := http.StatusConflict
+		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+			status = http.StatusBadRequest
+		}
+		abortErr(c, status, err)
 		return
 	}
 	info, err := r.services.Sandbox.Adopt(c.Request.Context(), branch.ID, ttl)
