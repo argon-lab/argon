@@ -66,7 +66,7 @@ their change ships in and appears in the
 
 ### Prerequisites
 
-- Go 1.26.11+ (see `go.mod`; use 1.27.4+ on the Go 1.27 line)
+- Go 1.26.12+ (see `go.mod`; use 1.27.5+ on the Go 1.27 line)
 - Docker (for MongoDB and MinIO)
 - Node.js 24 for the console (`web/`); Python 3.10+ for the driver-compatibility
   harness (`compat/`)
