@@ -38,6 +38,10 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- REST API and CLI JSON responses now return `[]` instead of `null` for empty
+  lists (`entries`, `plans`, `snapshots`, `changes`, `conflicts`,
+  `index_notes`, `projects`, `branches`, `pins`, and `sandboxes`).
+  ([#285](https://github.com/argon-lab/argon/issues/285))
 - `argon sandbox sweep -o json` returns empty arrays instead of `null` for
   `reaped` and `skipped`. Each skipped sandbox now has separate `branch` and
   `reason` fields instead of a single string. Table output is unchanged.

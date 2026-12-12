@@ -28,7 +28,7 @@ func doRaw(t *testing.T, router *Router, method, path string, body any) (int, ma
 	if body != nil {
 		require.NoError(t, json.NewEncoder(&buf).Encode(body))
 	}
-	req := httptest.NewRequest(method, path, &buf)
+	req := httptest.NewRequest(method, "http://localhost"+path, &buf)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
