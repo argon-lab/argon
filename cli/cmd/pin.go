@@ -25,7 +25,7 @@ from a pin to run against the pinned state.`,
 func resolvePin(services *walcli.Services, projectName, pinName string) (projectID string, pinBranchID string, pinLSN int64, err error) {
 	project, err := services.Projects.GetProjectByName(projectName)
 	if err != nil {
-		return "", "", 0, fmt.Errorf("project %q not found: %w", projectName, err)
+		return "", "", 0, notFound(err, "project %q", projectName)
 	}
 	p, err := services.Pins.Get(project.ID, pinName)
 	if err != nil {
@@ -52,14 +52,14 @@ var pinCreateCmd = &cobra.Command{
 
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 		if branchName == "" {
 			branchName = "main"
 		}
 		branch, err := services.Branches.GetBranch(project.ID, branchName)
 		if err != nil {
-			return fmt.Errorf("branch %q not found: %w", branchName, err)
+			return notFound(err, "branch %q", branchName)
 		}
 
 		if err := services.SyncBranch(cmd.Context(), branch.ID); err != nil {
@@ -109,7 +109,7 @@ var pinListCmd = &cobra.Command{
 		}
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 		pins, err := services.Pins.List(project.ID)
 		if err != nil {
@@ -144,7 +144,7 @@ var pinDeleteCmd = &cobra.Command{
 		}
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 		if err := services.Pins.Delete(project.ID, name); err != nil {
 			return err

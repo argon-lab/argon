@@ -35,7 +35,7 @@ var timeTravelInfoCmd = &cobra.Command{
 		}
 		branch, err := services.Branches.GetBranch(projectID, branchName)
 		if err != nil {
-			return fmt.Errorf("branch not found: %w", err)
+			return notFound(err, "branch %q", branchName)
 		}
 
 		if err := services.SyncBranch(cmd.Context(), branch.ID); err != nil {
@@ -105,7 +105,7 @@ var timeTravelQueryCmd = &cobra.Command{
 		}
 		branch, err := services.Branches.GetBranch(projectID, branchName)
 		if err != nil {
-			return fmt.Errorf("branch not found: %w", err)
+			return notFound(err, "branch %q", branchName)
 		}
 
 		if err := services.SyncBranch(cmd.Context(), branch.ID); err != nil {

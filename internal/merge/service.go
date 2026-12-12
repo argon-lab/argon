@@ -210,14 +210,14 @@ func (s *Service) ComputeFull(sourceBranchID string) (*Plan, error) {
 func (s *Service) endpoints(sourceBranchID string) (source, target *wal.Branch, err error) {
 	source, err = s.branches.GetBranchByID(sourceBranchID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("source branch not found: %w", err)
+		return nil, nil, wal.WrapNotFound("source branch", err)
 	}
 	if source.ParentID == "" {
 		return nil, nil, fmt.Errorf("branch %s has no parent to merge into", source.Name)
 	}
 	target, err = s.branches.GetBranchByID(source.ParentID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("target branch not found: %w", err)
+		return nil, nil, wal.WrapNotFound("target branch", err)
 	}
 	return source, target, nil
 }
@@ -528,7 +528,7 @@ func (s *Service) GetPlan(ctx context.Context, planID primitive.ObjectID) (*Plan
 func ReadPlan(ctx context.Context, metadata *mongo.Database, planID primitive.ObjectID) (*Plan, error) {
 	var plan Plan
 	if err := metadata.Collection(plansCollection).FindOne(ctx, bson.M{"_id": planID}).Decode(&plan); err != nil {
-		return nil, fmt.Errorf("merge plan not found: %w", err)
+		return nil, wal.WrapNotFound("merge plan "+planID.Hex(), err)
 	}
 	return &plan, nil
 }
@@ -617,11 +617,11 @@ func (s *Service) Apply(ctx context.Context, planID primitive.ObjectID, strategy
 
 	target, err := s.branches.GetBranchByID(plan.TargetBranchID)
 	if err != nil {
-		return nil, fmt.Errorf("target branch not found: %w", err)
+		return nil, wal.WrapNotFound("target branch", err)
 	}
 	source, err := s.branches.GetBranchByID(plan.SourceBranchID)
 	if err != nil {
-		return nil, fmt.Errorf("source branch not found: %w", err)
+		return nil, wal.WrapNotFound("source branch", err)
 	}
 	if target.IsFollower() {
 		// Appending here would leave this branch holding documents its source

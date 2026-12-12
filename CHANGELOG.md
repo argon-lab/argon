@@ -47,6 +47,17 @@ entry — a synchronization barrier, not in-proxy capture).
   for unfinished imports, after stopping the original importer.
   ([#242](https://github.com/argon-lab/argon/issues/242))
 
+### Fixed
+
+- CLI errors for something that is not there read as one sentence:
+  `merge plan 000000000000000000000000 not found` instead of
+  `merge plan not found: mongo: no documents in result`, and
+  `branch "nosuch" not found` instead of
+  `branch "nosuch" not found: branch not found`. The same holds for
+  projects and for the branch lookups in merge, pin and snapshot.
+  `errors.Is` still matches the original error.
+  ([#288](https://github.com/argon-lab/argon/issues/288))
+
 ## [2.13.3] - 2026-12-02
 
 ### Security
