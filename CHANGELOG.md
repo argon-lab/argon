@@ -47,6 +47,12 @@ entry — a synchronization barrier, not in-proxy capture).
   for unfinished imports, after stopping the original importer.
   ([#242](https://github.com/argon-lab/argon/issues/242))
 
+### Fixed
+
+- `argon time-travel query -c COLLECTION` prints one JSON document per line
+  in storage-key order instead of listing internal keys. `-o json` is unchanged.
+  ([#277](https://github.com/argon-lab/argon/issues/277))
+
 ## [2.13.3] - 2026-12-02
 
 ### Security
