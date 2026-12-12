@@ -125,7 +125,7 @@ var pinListCmd = &cobra.Command{
 		fmt.Printf("%-24s %-16s %-10s %-24s %s\n", "NAME", "BRANCH", "LSN", "CREATED", "NOTE")
 		for _, p := range pins {
 			fmt.Printf("%-24s %-16s %-10d %-24s %s\n",
-				p.Name, p.BranchName, p.LSN, p.CreatedAt.Format(time.RFC3339), p.Note)
+				p.Name, p.BranchName, p.LSN, formatTableTime(p.CreatedAt), p.Note)
 		}
 		return nil
 	},
@@ -226,7 +226,7 @@ var pinSandboxCmd = &cobra.Command{
 		fmt.Printf("Sandbox %q forked from pin %q (LSN %d), %d secondary index(es)\n", info.BranchName, name, lsn, info.Indexes)
 		printIndexNotes(cmd, info.IndexNotes)
 		fmt.Printf("Connect: %s\n", services.BranchConnectionString(info.PhysicalDB))
-		fmt.Printf("Expires: %s\n", info.ExpiresAt.Format(time.RFC3339))
+		fmt.Printf("Expires: %s\n", formatTableTime(info.ExpiresAt))
 		fmt.Printf("Run \"argon watch -p %s -b %s\" to capture writes as history.\n", projectName, info.BranchName)
 		return nil
 	},

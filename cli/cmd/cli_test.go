@@ -275,6 +275,19 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 		_ = client.Database(metadataDatabase()).Drop(cleanup)
 	}()
 	call("projects", "list")
+	t.Run("project list shows the creation time in UTC", func(t *testing.T) {
+		createdAt, err := time.Parse(time.RFC3339Nano, created["created_at"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, stderr, err := invokeCLI(t, uri, "projects", "list")
+		if err != nil {
+			t.Fatalf("projects list: %v %s", err, stderr)
+		}
+		if want := "Created: " + createdAt.UTC().Format(time.RFC3339) + "\n"; !strings.Contains(out, want) {
+			t.Errorf("projects list missing %q in %q", want, out)
+		}
+	})
 	checkout := call("checkout", "-p", project)
 	dbName := checkout["physical_db"].(string)
 	databases = append(databases, dbName)
