@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"sync"
@@ -450,6 +451,20 @@ func (r *Router) releaseBranch(c *gin.Context) {
 
 // --- sandboxes ---
 
+func parseOptionalTTLMinutes(v *float64) (time.Duration, error) {
+	if v == nil {
+		return 0, nil
+	}
+	if math.IsNaN(*v) || math.IsInf(*v, 0) || *v <= 0 {
+		return 0, fmt.Errorf("ttl_minutes must be positive")
+	}
+	ttl := time.Duration(*v * float64(time.Minute))
+	if ttl <= 0 {
+		return 0, fmt.Errorf("ttl_minutes must be positive")
+	}
+	return ttl, nil
+}
+
 func (r *Router) createSandbox(c *gin.Context) {
 	projectID, _, ok := r.resolve(c)
 	if !ok {
@@ -458,11 +473,16 @@ func (r *Router) createSandbox(c *gin.Context) {
 	var body struct {
 		From       string          `json:"from"`
 		Name       string          `json:"name"`
-		TTLMinutes float64         `json:"ttl_minutes"`
+		TTLMinutes *float64        `json:"ttl_minutes"`
 		Actor      string          `json:"actor"`
 		Credential json.RawMessage `json:"credential"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil && err.Error() != "EOF" {
+		abortErr(c, http.StatusBadRequest, err)
+		return
+	}
+	ttl, err := parseOptionalTTLMinutes(body.TTLMinutes)
+	if err != nil {
 		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
@@ -490,7 +510,6 @@ func (r *Router) createSandbox(c *gin.Context) {
 		abortErr(c, http.StatusServiceUnavailable, err)
 		return
 	}
-	ttl := time.Duration(body.TTLMinutes * float64(time.Minute))
 	info, uri, err := r.services.CreateSandbox(c.Request.Context(), projectID, parent.ID, body.Name, ttl, credential)
 	if err != nil {
 		abortErr(c, sandboxCreateStatus(err), err)
@@ -608,11 +627,16 @@ func (r *Router) sandboxFromPin(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Name       string  `json:"name"`
-		TTLMinutes float64 `json:"ttl_minutes"`
-		Actor      string  `json:"actor"`
+		Name       string   `json:"name"`
+		TTLMinutes *float64 `json:"ttl_minutes"`
+		Actor      string   `json:"actor"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil && err.Error() != "EOF" {
+		abortErr(c, http.StatusBadRequest, err)
+		return
+	}
+	ttl, err := parseOptionalTTLMinutes(body.TTLMinutes)
+	if err != nil {
 		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
@@ -635,7 +659,6 @@ func (r *Router) sandboxFromPin(c *gin.Context) {
 		abortErr(c, http.StatusConflict, err)
 		return
 	}
-	ttl := time.Duration(body.TTLMinutes * float64(time.Minute))
 	info, err := r.services.Sandbox.Adopt(c.Request.Context(), branch.ID, ttl)
 	if err != nil {
 		abortErr(c, http.StatusInternalServerError, err)

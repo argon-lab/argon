@@ -13,6 +13,20 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- `examples/mongoose-branch/demo.mjs` writes through Mongoose in a checked-out
+  branch, reviews its document diff, and verifies the merge on `main`.
+  ([#77](https://github.com/argon-lab/argon/issues/77))
+- `examples/sandbox-ttl/demo.sh` creates a TTL sandbox, reviews one captured
+  write, and verifies that discarding it leaves `main` unchanged.
+  ([#77](https://github.com/argon-lab/argon/issues/77))
+
+- `argon_undo` takes an optional `merge_plan_id` to revert exactly the
+  changes an applied merge made, as REST and `argon undo --merge` already
+  could; `from_lsn` is then not required. It cannot be combined with
+  `from_lsn`, `to_lsn` or `actor`, and `dry_run` still previews.
+  `argon_undo` now refuses wrongly typed arguments (and fractional LSNs)
+  instead of reading them as absent; a JSON `null` counts as not given.
+  ([#253](https://github.com/argon-lab/argon/issues/253))
 - The MCP server has an `argon_time_travel_query` tool (read-only) that reads
   a collection as it was at an earlier LSN, as
   `GET .../branches/:branch/time-travel/query` does, so an agent can ask what
@@ -30,6 +44,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- `argon sandbox sweep -o json` returns empty arrays instead of `null` for
+  `reaped` and `skipped`. Each skipped sandbox now has separate `branch` and
+  `reason` fields instead of a single string. Table output is unchanged.
+  ([#275](https://github.com/argon-lab/argon/issues/275))
+
 - `argon sandbox extend -p P -b S --ttl 2h` sets a sandbox's expiry to now
   plus the TTL, as REST and `argon_sandbox_extend` already could. It refuses
   a branch that is not a sandbox and a non-positive `--ttl`, and supports
@@ -45,6 +64,20 @@ entry — a synchronization barrier, not in-proxy capture).
   Text output uses the command's output writer and points to `import cleanup`
   for unfinished imports, after stopping the original importer.
   ([#242](https://github.com/argon-lab/argon/issues/242))
+
+### Fixed
+
+- `argon time-travel query -c COLLECTION` prints one JSON document per line
+  in storage-key order instead of listing internal keys. `-o json` is unchanged.
+  ([#277](https://github.com/argon-lab/argon/issues/277))
+- CLI errors for something that is not there read as one sentence:
+  `merge plan 000000000000000000000000 not found` instead of
+  `merge plan not found: mongo: no documents in result`, and
+  `branch "nosuch" not found` instead of
+  `branch "nosuch" not found: branch not found`. The same holds for
+  projects and for the branch lookups in merge, pin and snapshot.
+  `errors.Is` still matches the original error.
+  ([#288](https://github.com/argon-lab/argon/issues/288))
 
 ## [2.13.3] - 2026-12-02
 

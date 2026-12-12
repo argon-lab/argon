@@ -158,6 +158,64 @@ func TestSandboxCredentialCLI(t *testing.T) {
 	}
 }
 
+func TestSandboxSweepCLI(t *testing.T) {
+	uri := os.Getenv("ARGON_TEST_MONGODB_URI")
+	if uri == "" {
+		t.Skip("set ARGON_TEST_MONGODB_URI to run the MongoDB integration workflow")
+	}
+	t.Setenv("ARGON_METADATA_DB", "argon_cli_sweep_"+primitive.NewObjectID().Hex())
+	ctx := context.Background()
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata := client.Database(metadataDatabase())
+	t.Cleanup(func() {
+		_ = metadata.Drop(ctx)
+		_ = client.Disconnect(ctx)
+	})
+
+	call := func(args ...string) map[string]any {
+		t.Helper()
+		stdout, stderr, err := invokeCLI(t, uri, append(args, "-o", "json")...)
+		if err != nil {
+			t.Fatalf("%v failed: %v %s", args, err, stderr)
+		}
+		var result map[string]any
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+			t.Fatalf("%v output is not one JSON value: %v", args, err)
+		}
+		return result
+	}
+	const project = "sweep"
+	call("projects", "create", project)
+	empty := call("sandbox", "sweep", "-p", project)
+	if !reflect.DeepEqual(empty["reaped"], []any{}) || !reflect.DeepEqual(empty["skipped"], []any{}) {
+		t.Errorf("empty sweep must return two empty arrays: %v", empty)
+	}
+
+	box := call("sandbox", "create", "-p", project, "--name", "sb1")
+	physical := client.Database(box["physical_db"].(string))
+	t.Cleanup(func() { _ = physical.Drop(ctx) })
+	call("branches", "create", "child", "-p", project, "--from", "sb1")
+	// Expire the parent only after its child exists, without racing a short TTL.
+	updated, err := metadata.Collection("wal_branches").UpdateOne(ctx,
+		bson.M{"_id": box["branch_id"]}, bson.M{"$set": bson.M{"expires_at": time.Unix(1, 0)}})
+	if err != nil || updated.MatchedCount != 1 {
+		t.Fatalf("expire sb1: %v %v", updated, err)
+	}
+
+	blocked := call("sandbox", "sweep", "-p", project)
+	wantSkipped := []any{map[string]any{"branch": "sb1", "reason": "cannot delete branch with active children"}}
+	if !reflect.DeepEqual(blocked["reaped"], []any{}) || !reflect.DeepEqual(blocked["skipped"], wantSkipped) {
+		t.Errorf("expected no reaped branches and skipped %v, got %v", wantSkipped, blocked)
+	}
+	stdout, stderr, err := invokeCLI(t, uri, "sandbox", "sweep", "-p", project)
+	if err != nil || stdout != "Skipped sb1 (cannot delete branch with active children)\n" {
+		t.Fatalf("unexpected sweep table output: %q (%v %s)", stdout, err, stderr)
+	}
+}
+
 func TestCLIPinnedWorkflowJSON(t *testing.T) {
 	uri := os.Getenv("ARGON_TEST_MONGODB_URI")
 	if uri == "" {
@@ -224,14 +282,29 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 		t.Fatal("one-shot checkout must not claim a managed watcher")
 	}
 	call("collections", "prepare", "accounts", "-p", project)
-	if _, err := client.Database(dbName).Collection("accounts").InsertOne(ctx, bson.M{"_id": "customer", "discount": 0}); err != nil {
-		t.Fatal(err)
+	for _, id := range []any{"customer", 2, 1} {
+		if _, err := client.Database(dbName).Collection("accounts").InsertOne(ctx, bson.M{"_id": id, "discount": 0}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Pin syncs even when no separate watch process was started.
 	pin := call("pin", "create", "-p", project, "--name", "baseline")["pin"].(map[string]any)
 	if pin["lsn"].(float64) <= 0 {
 		t.Fatal("pin did not capture seeded data")
 	}
+	t.Run("collection query prints one document per line in key order", func(t *testing.T) {
+		out, stderr, err := invokeCLI(t, uri, "time-travel", "query", "-p", project, "--lsn", fmtLSN(pin["lsn"].(float64)), "-c", "accounts")
+		if err != nil {
+			t.Fatalf("time-travel query: %v %s", err, stderr)
+		}
+		want := `{"_id":"customer","discount":0}
+{"_id":1,"discount":0}
+{"_id":2,"discount":0}
+`
+		if out != want {
+			t.Fatalf("got %q, want %q", out, want)
+		}
+	})
 	// Duplicate pin creation fails after synchronization has started capture.
 	// Error returns must also join its checkpoint worker before process exit.
 	if _, _, err := invokeCLI(t, uri, "pin", "create", "-p", project, "--name", "baseline", "--output", "json"); err == nil {

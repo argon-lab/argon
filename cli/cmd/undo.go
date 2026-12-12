@@ -147,7 +147,7 @@ Use "argon time-travel info" to find LSNs, and --dry-run to preview.`,
 func init() {
 	undoCmd.Flags().StringP("project", "p", "", "Project name (required)")
 	undoCmd.Flags().StringP("branch", "b", "", "Branch name (default: main)")
-	undoCmd.Flags().Int64("from-lsn", 0, "Start of the range to revert (required)")
+	undoCmd.Flags().Int64("from-lsn", 0, "Start of the range to revert (required unless --merge is given)")
 	undoCmd.Flags().Int64("to-lsn", 0, "End of the range (default: branch head)")
 	undoCmd.Flags().String("actor", "", "Only revert writes by this actor")
 	undoCmd.Flags().Bool("dry-run", false, "Preview without applying")

@@ -98,7 +98,7 @@ func NewServiceWithStore(db *mongo.Database, branches *branchwal.BranchService, 
 func (s *Service) CreateSnapshot(ctx context.Context, branchID string, lsn int64) (snapshots []*Snapshot, err error) {
 	branch, err := s.branches.GetBranchByIDAny(branchID)
 	if err != nil {
-		return nil, fmt.Errorf("branch %s not found: %w", branchID, err)
+		return nil, wal.WrapNotFound("branch "+branchID, err)
 	}
 	if branch.IsDeleted {
 		return nil, fmt.Errorf("cannot create a snapshot for a deleted branch")

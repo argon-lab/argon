@@ -381,7 +381,7 @@ func init() {
 	sourceResyncCmd.Flags().Bool("force", false, "Resync even though following did not end as degraded")
 	sourceDetachCmd.Flags().Bool("yes", false, "Confirm that following stops for good")
 	for _, c := range []*cobra.Command{sourceStatusCmd, sourceResyncCmd, sourceDetachCmd} {
-		c.Flags().StringP("output", "o", "table", "Output format: table, json")
+		c.Flags().StringP("output", "o", "table", "Output format: table or json")
 	}
 	rootCmd.AddCommand(sourceCmd)
 }
