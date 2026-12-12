@@ -21,9 +21,7 @@ func (p *Plan) CLIJSON(targetFollowed bool) (json.RawMessage, error) {
 		Conflicts      []json.RawMessage `json:"conflicts"`
 		ApprovalDigest string            `json:"approval_digest,omitempty"`
 	}{Plan: p}
-	if p.Changes != nil {
-		out.Changes = make([]json.RawMessage, 0, len(p.Changes))
-	}
+	out.Changes = make([]json.RawMessage, 0, len(p.Changes))
 	for _, c := range p.Changes {
 		fields := bson.D{}
 		if c.Delete {
@@ -35,9 +33,7 @@ func (p *Plan) CLIJSON(targetFollowed bool) (json.RawMessage, error) {
 		}
 		out.Changes = append(out.Changes, item)
 	}
-	if p.Conflicts != nil {
-		out.Conflicts = make([]json.RawMessage, 0, len(p.Conflicts))
-	}
+	out.Conflicts = make([]json.RawMessage, 0, len(p.Conflicts))
 	for _, c := range p.Conflicts {
 		item, err := p.itemJSON(c.Collection, c.DocumentID, nil, nil, c.SortedImages, c.cliImages())
 		if err != nil {

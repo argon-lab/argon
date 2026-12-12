@@ -48,7 +48,10 @@ merge plan.`,
 			return fmt.Errorf("diff failed: %w", err)
 		}
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"plan": plan})
+			view := *plan
+			view.Changes = nonNilSlice(view.Changes)
+			view.Conflicts = nonNilSlice(view.Conflicts)
+			return writeJSON(cmd, map[string]any{"plan": &view})
 		}
 		fmt.Printf("Merging %s → %s\n", plan.SourceBranch, plan.TargetBranch)
 		for _, c := range plan.Changes {
@@ -390,7 +393,7 @@ An unreadable plan is listed with its ID and error.`,
 			}
 		}
 		if jsonOutput(cmd) {
-			var plans []any
+			plans := make([]any, 0, len(entries))
 			for _, entry := range entries {
 				if entry.Err == nil {
 					p := entry.Plan

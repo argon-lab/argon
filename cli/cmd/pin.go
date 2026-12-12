@@ -116,7 +116,7 @@ var pinListCmd = &cobra.Command{
 			return err
 		}
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"pins": pins})
+			return writeJSON(cmd, map[string]any{"pins": nonNilSlice(pins)})
 		}
 		if len(pins) == 0 {
 			fmt.Println("No pins.")
@@ -221,7 +221,7 @@ var pinSandboxCmd = &cobra.Command{
 			return err
 		}
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"branch_id": info.BranchID, "name": info.BranchName, "connection_string": services.BranchConnectionString(info.PhysicalDB), "expires_at": info.ExpiresAt, "fork_lsn": lsn, "capture_managed": false, "indexes": info.Indexes, "index_notes": info.IndexNotes})
+			return writeJSON(cmd, map[string]any{"branch_id": info.BranchID, "name": info.BranchName, "connection_string": services.BranchConnectionString(info.PhysicalDB), "expires_at": info.ExpiresAt, "fork_lsn": lsn, "capture_managed": false, "indexes": info.Indexes, "index_notes": nonNilSlice(info.IndexNotes)})
 		}
 		fmt.Printf("Sandbox %q forked from pin %q (LSN %d), %d secondary index(es)\n", info.BranchName, name, lsn, info.Indexes)
 		printIndexNotes(cmd, info.IndexNotes)

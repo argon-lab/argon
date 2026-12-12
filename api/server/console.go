@@ -361,7 +361,7 @@ func (r *Router) listEntries(c *gin.Context) {
 		hasMore = true
 		entries = entries[:limit]
 	}
-	c.JSON(http.StatusOK, gin.H{"entries": entries, "has_more": hasMore})
+	c.JSON(http.StatusOK, gin.H{"entries": nonNilSlice(entries), "has_more": hasMore})
 }
 
 // --- time travel reads ---
@@ -476,7 +476,7 @@ func (r *Router) listMergePlans(c *gin.Context) {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
 	}
-	var views []walcli.MergePlanView
+	views := make([]walcli.MergePlanView, 0, len(plans))
 	for _, plan := range plans {
 		views = append(views, walcli.ViewMergePlan(plan, name, followed[plan.TargetBranchID] != ""))
 	}
