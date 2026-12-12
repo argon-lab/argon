@@ -193,6 +193,9 @@ var pinSandboxCmd = &cobra.Command{
 		name, _ := cmd.Flags().GetString("name")
 		as, _ := cmd.Flags().GetString("as")
 		ttl, _ := cmd.Flags().GetDuration("ttl")
+		if cmd.Flags().Changed("ttl") && ttl <= 0 {
+			return fmt.Errorf("--ttl must be positive")
+		}
 
 		services, err := newCommandServices(cmd)
 		if err != nil {
