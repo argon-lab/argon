@@ -170,11 +170,11 @@ func TestAPI_ControlPlaneFlow(t *testing.T) {
 	assert.Contains(t, resp["error"], "not found")
 
 	// Refusing to delete a branch with active children returns 409 and names the children.
-	code, _ = do(t, router, "POST", "/api/v1/projects/api-test/branches", map[string]any{"name": "parent-b", "parent": "main"})
+	code, _ = do(t, router, "POST", "/api/v1/projects/api-test/branches", map[string]any{"name": "parent-b", "from": "main"})
 	require.Equal(t, http.StatusCreated, code)
-	code, _ = do(t, router, "POST", "/api/v1/projects/api-test/branches", map[string]any{"name": "child-a", "parent": "parent-b"})
+	code, _ = do(t, router, "POST", "/api/v1/projects/api-test/branches", map[string]any{"name": "child-a", "from": "parent-b"})
 	require.Equal(t, http.StatusCreated, code)
-	code, _ = do(t, router, "POST", "/api/v1/projects/api-test/branches", map[string]any{"name": "child-b", "parent": "parent-b"})
+	code, _ = do(t, router, "POST", "/api/v1/projects/api-test/branches", map[string]any{"name": "child-b", "from": "parent-b"})
 	require.Equal(t, http.StatusCreated, code)
 	code, resp = do(t, router, "DELETE", "/api/v1/projects/api-test/branches/parent-b", nil)
 	require.Equal(t, http.StatusConflict, code)

@@ -38,6 +38,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- Refusing to delete a branch with active children now lists up to five active
+  child branch names in alphabetical order (with `and N more` when more exist),
+  formatted as `cannot delete branch with active children: child-a, child-b`,
+  while still matching `ErrBranchHasChildren`.
+  ([#276](https://github.com/argon-lab/argon/issues/276))
 - `argon sandbox sweep -o json` returns empty arrays instead of `null` for
   `reaped` and `skipped`. Each skipped sandbox now has separate `branch` and
   `reason` fields instead of a single string. Table output is unchanged.

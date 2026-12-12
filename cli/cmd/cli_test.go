@@ -206,12 +206,12 @@ func TestSandboxSweepCLI(t *testing.T) {
 	}
 
 	blocked := call("sandbox", "sweep", "-p", project)
-	wantSkipped := []any{map[string]any{"branch": "sb1", "reason": "cannot delete branch with active children"}}
+	wantSkipped := []any{map[string]any{"branch": "sb1", "reason": "cannot delete branch with active children: child"}}
 	if !reflect.DeepEqual(blocked["reaped"], []any{}) || !reflect.DeepEqual(blocked["skipped"], wantSkipped) {
 		t.Errorf("expected no reaped branches and skipped %v, got %v", wantSkipped, blocked)
 	}
 	stdout, stderr, err := invokeCLI(t, uri, "sandbox", "sweep", "-p", project)
-	if err != nil || stdout != "Skipped sb1 (cannot delete branch with active children)\n" {
+	if err != nil || stdout != "Skipped sb1 (cannot delete branch with active children: child)\n" {
 		t.Fatalf("unexpected sweep table output: %q (%v %s)", stdout, err, stderr)
 	}
 }

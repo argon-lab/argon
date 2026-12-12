@@ -639,14 +639,15 @@ func (s *BranchService) requireNoChildren(ctx context.Context, branch *wal.Branc
 }
 
 func formatActiveChildrenError(branchName string, childNames []string, extra int) error {
+	_ = branchName
 	if len(childNames) == 0 {
 		return ErrBranchHasChildren
 	}
 	listed := strings.Join(childNames, ", ")
 	if extra > 0 {
-		return fmt.Errorf("%w (%s): %s, and %d more", ErrBranchHasChildren, branchName, listed, extra)
+		return fmt.Errorf("%w: %s, and %d more", ErrBranchHasChildren, listed, extra)
 	}
-	return fmt.Errorf("%w (%s): %s", ErrBranchHasChildren, branchName, listed)
+	return fmt.Errorf("%w: %s", ErrBranchHasChildren, listed)
 }
 
 // UpdateBranchHead advances the head LSN of a branch. $max keeps the head

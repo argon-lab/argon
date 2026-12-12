@@ -14,10 +14,7 @@ func TestFormatActiveChildrenError(t *testing.T) {
 		}
 		msg := err.Error()
 		for _, want := range []string{
-			"cannot delete branch with active children",
-			"sb1",
-			"fromv1",
-			"v1-run-5e21006d",
+			"cannot delete branch with active children: fromv1, v1-run-5e21006d",
 		} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("expected error %q to contain %q", msg, want)

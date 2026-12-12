@@ -446,7 +446,7 @@ argon restore preview -p P -b B --lsn N --output json  # {"branch": ..., "target
 `sandbox sweep --output json` returns two arrays. `reaped` lists the names of
 discarded sandboxes. Each entry in `skipped` gives the branch and the reason
 it could not be discarded, for example
-`{"branch":"sb1","reason":"cannot delete branch with active children"}`.
+`{"branch":"sb1","reason":"cannot delete branch with active children: child"}`.
 If nothing expired, the result is `{"reaped":[],"skipped":[]}`.
 
 Doctor/status return nonzero when readiness fails. They apply the same
