@@ -224,14 +224,29 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 		t.Fatal("one-shot checkout must not claim a managed watcher")
 	}
 	call("collections", "prepare", "accounts", "-p", project)
-	if _, err := client.Database(dbName).Collection("accounts").InsertOne(ctx, bson.M{"_id": "customer", "discount": 0}); err != nil {
-		t.Fatal(err)
+	for _, id := range []any{"customer", 2, 1} {
+		if _, err := client.Database(dbName).Collection("accounts").InsertOne(ctx, bson.M{"_id": id, "discount": 0}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Pin syncs even when no separate watch process was started.
 	pin := call("pin", "create", "-p", project, "--name", "baseline")["pin"].(map[string]any)
 	if pin["lsn"].(float64) <= 0 {
 		t.Fatal("pin did not capture seeded data")
 	}
+	t.Run("collection query prints one document per line in key order", func(t *testing.T) {
+		out, stderr, err := invokeCLI(t, uri, "time-travel", "query", "-p", project, "--lsn", fmtLSN(pin["lsn"].(float64)), "-c", "accounts")
+		if err != nil {
+			t.Fatalf("time-travel query: %v %s", err, stderr)
+		}
+		want := `{"_id":"customer","discount":0}
+{"_id":1,"discount":0}
+{"_id":2,"discount":0}
+`
+		if out != want {
+			t.Fatalf("got %q, want %q", out, want)
+		}
+	})
 	// Duplicate pin creation fails after synchronization has started capture.
 	// Error returns must also join its checkpoint worker before process exit.
 	if _, _, err := invokeCLI(t, uri, "pin", "create", "-p", project, "--name", "baseline", "--output", "json"); err == nil {

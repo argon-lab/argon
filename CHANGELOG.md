@@ -13,6 +13,13 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- `examples/mongoose-branch/demo.mjs` writes through Mongoose in a checked-out
+  branch, reviews its document diff, and verifies the merge on `main`.
+  ([#77](https://github.com/argon-lab/argon/issues/77))
+- `examples/sandbox-ttl/demo.sh` creates a TTL sandbox, reviews one captured
+  write, and verifies that discarding it leaves `main` unchanged.
+  ([#77](https://github.com/argon-lab/argon/issues/77))
+
 - `argon_undo` takes an optional `merge_plan_id` to revert exactly the
   changes an applied merge made, as REST and `argon undo --merge` already
   could; `from_lsn` is then not required. It cannot be combined with
@@ -49,6 +56,9 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- `argon time-travel query -c COLLECTION` prints one JSON document per line
+  in storage-key order instead of listing internal keys. `-o json` is unchanged.
+  ([#277](https://github.com/argon-lab/argon/issues/277))
 - CLI errors for something that is not there read as one sentence:
   `merge plan 000000000000000000000000 not found` instead of
   `merge plan not found: mongo: no documents in result`, and

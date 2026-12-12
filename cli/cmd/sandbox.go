@@ -59,6 +59,9 @@ it again right after creating its collection.`,
 		if actor != "" && !watch {
 			return fmt.Errorf("--actor labels captured writes and needs --watch")
 		}
+		if cmd.Flags().Changed("ttl") && ttl <= 0 {
+			return fmt.Errorf("--ttl must be positive")
+		}
 
 		services, err := newCommandServices(cmd)
 		if err != nil {
