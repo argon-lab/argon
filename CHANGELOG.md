@@ -38,6 +38,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- `argon sandbox sweep -o json` returns empty arrays instead of `null` for
+  `reaped` and `skipped`. Each skipped sandbox now has separate `branch` and
+  `reason` fields instead of a single string. Table output is unchanged.
+  ([#275](https://github.com/argon-lab/argon/issues/275))
+
 - `argon sandbox extend -p P -b S --ttl 2h` sets a sandbox's expiry to now
   plus the TTL, as REST and `argon_sandbox_extend` already could. It refuses
   a branch that is not a sandbox and a non-positive `--ttl`, and supports
@@ -59,6 +64,14 @@ entry — a synchronization barrier, not in-proxy capture).
 - `argon time-travel query -c COLLECTION` prints one JSON document per line
   in storage-key order instead of listing internal keys. `-o json` is unchanged.
   ([#277](https://github.com/argon-lab/argon/issues/277))
+- CLI errors for something that is not there read as one sentence:
+  `merge plan 000000000000000000000000 not found` instead of
+  `merge plan not found: mongo: no documents in result`, and
+  `branch "nosuch" not found` instead of
+  `branch "nosuch" not found: branch not found`. The same holds for
+  projects and for the branch lookups in merge, pin and snapshot.
+  `errors.Is` still matches the original error.
+  ([#288](https://github.com/argon-lab/argon/issues/288))
 
 ## [2.13.3] - 2026-12-02
 
