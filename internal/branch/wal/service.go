@@ -54,6 +54,12 @@ func NotFound(err error) error { return notFound(err) }
 // ErrBranchExists reports that the project already has a branch of that name.
 var ErrBranchExists = errors.New("branch already exists")
 
+// ErrBranchHasChildren reports that a branch cannot be deleted because active
+// child branches still depend on it.
+var ErrBranchHasChildren = errors.New("cannot delete branch with active children")
+
+const maxListedChildren = 5
+
 // SetDeleteGuard registers a check that can refuse DeleteBranch.
 func (s *BranchService) SetDeleteGuard(guard func(branchID string) error) {
 	s.deleteGuard = guard
@@ -584,18 +590,63 @@ func (s *BranchService) RequireDeletable(branchID string) error {
 }
 
 func (s *BranchService) requireNoChildren(ctx context.Context, branch *wal.Branch) error {
-	childCount, err := s.collection.CountDocuments(ctx, bson.M{
+	filter := bson.M{
 		"project_id": branch.ProjectID,
 		"parent_id":  branch.ID,
 		"is_deleted": false,
-	})
+	}
+	opts := options.Find().
+		SetProjection(bson.M{"name": 1}).
+		SetSort(bson.D{{Key: "name", Value: 1}}).
+		SetLimit(maxListedChildren + 1)
+	cursor, err := s.collection.Find(ctx, filter, opts)
 	if err != nil {
 		return err
 	}
-	if childCount > 0 {
-		return errors.New("cannot delete branch with active children")
+	defer func() { _ = cursor.Close(ctx) }()
+
+	var children []struct {
+		Name string `bson:"name"`
 	}
-	return nil
+	if err := cursor.All(ctx, &children); err != nil {
+		return err
+	}
+	if len(children) == 0 {
+		return nil
+	}
+
+	limit := len(children)
+	if limit > maxListedChildren {
+		limit = maxListedChildren
+	}
+	names := make([]string, limit)
+	for i := 0; i < limit; i++ {
+		names[i] = children[i].Name
+	}
+
+	extra := 0
+	if len(children) > maxListedChildren {
+		total, err := s.collection.CountDocuments(ctx, filter)
+		if err != nil {
+			return err
+		}
+		if int(total) > maxListedChildren {
+			extra = int(total) - maxListedChildren
+		}
+	}
+
+	return formatActiveChildrenError(branch.Name, names, extra)
+}
+
+func formatActiveChildrenError(branchName string, childNames []string, extra int) error {
+	if len(childNames) == 0 {
+		return ErrBranchHasChildren
+	}
+	listed := strings.Join(childNames, ", ")
+	if extra > 0 {
+		return fmt.Errorf("%w (%s): %s, and %d more", ErrBranchHasChildren, branchName, listed, extra)
+	}
+	return fmt.Errorf("%w (%s): %s", ErrBranchHasChildren, branchName, listed)
 }
 
 // UpdateBranchHead advances the head LSN of a branch. $max keeps the head
