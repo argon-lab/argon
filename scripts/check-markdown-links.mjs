@@ -7,8 +7,8 @@
 // slug rules, including the -1, -2 suffixes used for repeated headings.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const GITHUB_SLUG_RE = /[\0-\x1F!-,\.\/:-@\[-\^`\{-~]/g;
@@ -308,9 +308,37 @@ function splitTarget(href) {
   return { path: decode(path), fragment };
 }
 
+// On a case-insensitive file system (macOS, Windows) existsSync accepts
+// Target.md when the file on disk is target.md, so a local run could pass a
+// link that the case-sensitive Linux CI runner would reject. Walk the path
+// relative to the repository root comparing each component against the
+// actual directory entries, which reports the on-disk spelling on any file
+// system. Targets outside the root keep the plain existsSync behaviour.
+export function hasExactCase(root, targetPath, listingCache = new Map()) {
+  const rel = relative(resolve(root), resolve(targetPath));
+  if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return true;
+  let current = resolve(root);
+  for (const part of rel.split(sep)) {
+    if (!part || part === '.') continue;
+    let entries = listingCache.get(current);
+    if (!entries) {
+      try {
+        entries = readdirSync(current);
+      } catch {
+        return true;
+      }
+      listingCache.set(current, entries);
+    }
+    if (!entries.includes(part)) return false;
+    current = join(current, part);
+  }
+  return true;
+}
+
 export function checkLinks(files, cwd = process.cwd()) {
   const problems = [];
   const anchorCache = new Map();
+  const listingCache = new Map();
   let linkCount = 0;
   let fileCount = 0;
 
@@ -341,6 +369,12 @@ export function checkLinks(files, cwd = process.cwd()) {
       if (!existsSync(targetPath)) {
         problems.push(
           `${file}:${link.line}: broken link: ${href} (${reportPath || '.'} does not exist)`,
+        );
+        continue;
+      }
+      if (!hasExactCase(cwd, targetPath, listingCache)) {
+        problems.push(
+          `${file}:${link.line}: broken link: ${href} (${reportPath || '.'} does not exist with that exact case)`,
         );
         continue;
       }
