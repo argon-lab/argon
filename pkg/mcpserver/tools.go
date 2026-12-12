@@ -295,7 +295,27 @@ func (s *Server) resolveBranchID(project, branch string) (projectID, branchID st
 
 // --- tool implementations ---
 
+func parseOptionalTTLMinutes(args map[string]interface{}) (time.Duration, error) {
+	raw, present := args["ttl_minutes"]
+	if !present || raw == nil {
+		return time.Hour, nil
+	}
+	minutes, ok := argNumber(args, "ttl_minutes")
+	if !ok || minutes <= 0 {
+		return 0, fmt.Errorf("ttl_minutes must be a positive number")
+	}
+	ttl := time.Duration(minutes * float64(time.Minute))
+	if ttl <= 0 {
+		return 0, fmt.Errorf("ttl_minutes must be a positive number")
+	}
+	return ttl, nil
+}
+
 func toolSandboxCreate(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {
+	ttl, err := parseOptionalTTLMinutes(args)
+	if err != nil {
+		return "", err
+	}
 	credential, ok := args["credential"].(bool)
 	if _, present := args["credential"]; present && !ok {
 		return "", fmt.Errorf("credential must be a boolean")
@@ -304,11 +324,6 @@ func toolSandboxCreate(ctx context.Context, s *Server, args map[string]interface
 	projectID, parentID, err := s.resolveBranchID(project, argString(args, "from"))
 	if err != nil {
 		return "", err
-	}
-
-	ttl := time.Hour
-	if minutes, ok := argNumber(args, "ttl_minutes"); ok && minutes > 0 {
-		ttl = time.Duration(minutes * float64(time.Minute))
 	}
 
 	if err := s.services.SyncBranch(ctx, parentID); err != nil {
@@ -678,6 +693,10 @@ func toolPinList(ctx context.Context, s *Server, args map[string]interface{}) (s
 }
 
 func toolPinSandbox(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {
+	ttl, err := parseOptionalTTLMinutes(args)
+	if err != nil {
+		return "", err
+	}
 	project, err := s.services.Projects.GetProjectByName(argString(args, "project"))
 	if err != nil {
 		return "", fmt.Errorf("project %q not found", argString(args, "project"))
@@ -693,10 +712,6 @@ func toolPinSandbox(ctx context.Context, s *Server, args map[string]interface{})
 	branch, err := s.services.Restore.CreateBranchFromPin(project.ID, pin.BranchID, name, pin.LSN)
 	if err != nil {
 		return "", err
-	}
-	ttl := time.Hour
-	if minutes, ok := argNumber(args, "ttl_minutes"); ok && minutes > 0 {
-		ttl = time.Duration(minutes * float64(time.Minute))
 	}
 	info, err := s.services.Sandbox.Adopt(ctx, branch.ID, ttl)
 	if err != nil {
