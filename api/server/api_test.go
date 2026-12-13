@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -157,8 +159,21 @@ func TestAPI_ControlPlaneFlow(t *testing.T) {
 	assert.NotContains(t, state, "n1", "the merged document is gone again")
 
 	// Time travel info + snapshot.
-	code, _ = do(t, router, "GET", "/api/v1/projects/api-test/branches/main/time-travel", nil)
+	code, resp = do(t, router, "GET", "/api/v1/projects/api-test/branches/main/time-travel", nil)
 	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, main.ID, resp["branch_id"])
+	assert.Equal(t, main.Name, resp["branch_name"])
+	for key, legacy := range map[string]string{
+		"branch_id": "BranchID", "branch_name": "BranchName",
+		"earliest_lsn": "EarliestLSN", "latest_lsn": "LatestLSN",
+		"earliest_time": "EarliestTime", "latest_time": "LatestTime",
+		"entry_count": "EntryCount",
+	} {
+		require.Contains(t, resp, key)
+		require.Contains(t, resp, legacy)
+		assert.Equal(t, resp[legacy], resp[key], "%s must match %s", key, legacy)
+	}
+
 	code, _ = do(t, router, "POST", "/api/v1/projects/api-test/branches/main/snapshots", nil)
 	require.Equal(t, http.StatusCreated, code)
 
@@ -368,6 +383,7 @@ func TestAPI_ConsoleReadSurface(t *testing.T) {
 	code, resp = do(t, router, "GET", "/api/v1/status/ingesters", nil)
 	require.Equal(t, http.StatusOK, code)
 	assert.EqualValues(t, 1, resp["count"])
+	assertIngesterTimes(t, router)
 
 	code, resp = do(t, router, "POST", "/api/v1/projects/console-api/sandboxes/box/extend",
 		map[string]interface{}{"ttl_minutes": 60})
@@ -389,6 +405,23 @@ func TestAPI_ConsoleReadSurface(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	code, _ = do(t, router, "GET", "/api/v1/projects/console-api/branches/box", nil)
 	require.Equal(t, http.StatusNotFound, code)
+}
+
+// assertIngesterTimes checks the raw status body: a timestamp without a value
+// is left out instead of reported as year 1, and every one present is UTC.
+func assertIngesterTimes(t *testing.T, router http.Handler) {
+	t.Helper()
+	req := httptest.NewRequest("GET", "http://localhost/api/v1/status/ingesters", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.NotContains(t, body, "0001-01-01", "unset timestamps must be omitted")
+	times := regexp.MustCompile(`"(\w+_(?:at|since))":"([^"]*)"`).FindAllStringSubmatch(body, -1)
+	require.NotEmpty(t, times, "body: %s", body)
+	for _, field := range times {
+		assert.True(t, strings.HasSuffix(field[2], "Z"), "%s = %s is not UTC", field[1], field[2])
+	}
 }
 
 func TestAPI_TokenReadOnlyAndCORS(t *testing.T) {
@@ -644,4 +677,50 @@ func TestAPI_SandboxCreateRefusalStatuses(t *testing.T) {
 	code, resp = do(t, router, "POST", path, map[string]any{"name": "scoped", "credential": true})
 	require.Equal(t, http.StatusUnprocessableEntity, code)
 	require.Contains(t, resp["error"], "does not enforce authentication")
+}
+
+func TestCreateProjectAndBranchRejectBlankNames(t *testing.T) {
+	dbName := fmt.Sprintf("argon_api_blank_%d", time.Now().UnixNano())
+	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = services.Client.Database(dbName).Drop(context.Background())
+	})
+	router := NewRouter(services)
+	t.Cleanup(router.Shutdown)
+
+	// An empty name fails binding; a whitespace-only name reaches the
+	// service and comes back with the shared blank-name message.
+	code, _ := do(t, router, "POST", "/api/v1/projects", map[string]string{"name": ""})
+	require.Equal(t, http.StatusBadRequest, code)
+	code, resp := do(t, router, "POST", "/api/v1/projects", map[string]string{"name": "  "})
+	require.Equal(t, http.StatusBadRequest, code, "%v", resp)
+	require.Contains(t, resp["error"], "project name must not be empty")
+	code, resp = do(t, router, "POST", "/api/v1/projects", map[string]string{"name": "blankname"})
+	require.Equal(t, http.StatusCreated, code, "%v", resp)
+	code, _ = do(t, router, "POST", "/api/v1/projects/blankname/branches", map[string]string{"name": ""})
+	require.Equal(t, http.StatusBadRequest, code)
+	code, resp = do(t, router, "POST", "/api/v1/projects/blankname/branches", map[string]string{"name": "  "})
+	require.Equal(t, http.StatusBadRequest, code, "%v", resp)
+	require.Contains(t, resp["error"], "branch name must not be empty")
+}
+
+func TestPinBranchRejectsBlankName(t *testing.T) {
+	dbName := fmt.Sprintf("argon_api_blankpin_%d", time.Now().UnixNano())
+	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = services.Client.Database(dbName).Drop(context.Background()) })
+	router := NewRouter(services)
+	t.Cleanup(router.Shutdown)
+	code, _ := do(t, router, "POST", "/api/v1/projects", map[string]string{"name": "blankpin"})
+	require.Equal(t, http.StatusCreated, code)
+	writer, err := services.WriterFor("blankpin", "main")
+	require.NoError(t, err)
+	_, err = writer.Put(context.Background(), "docs", bson.M{"_id": "d1"})
+	require.NoError(t, err)
+	code, resp := do(t, router, "POST", "/api/v1/projects/blankpin/pins", map[string]interface{}{"name": "v1"})
+	require.Equal(t, http.StatusCreated, code, "%v", resp)
+	code, resp = do(t, router, "POST", "/api/v1/projects/blankpin/pins/v1/branches", map[string]string{"name": "  "})
+	require.Equal(t, http.StatusBadRequest, code, "%v", resp)
+	require.Contains(t, resp["error"], "branch name must not be empty")
 }
