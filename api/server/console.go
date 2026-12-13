@@ -413,33 +413,11 @@ func (r *Router) timeTravelQuery(c *gin.Context) {
 		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
-	if limit < 1 || limit > 500 {
-		limit = 500
-	}
-
-	ids := make([]string, 0, len(docsByID))
-	for id := range docsByID {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	if skip < 0 {
-		skip = 0
-	}
-	if skip > int64(len(ids)) {
-		skip = int64(len(ids))
-	}
-	end := skip + limit
-	if end > int64(len(ids)) {
-		end = int64(len(ids))
-	}
-	documents := make([]bson.M, 0, end-skip)
-	for _, id := range ids[skip:end] {
-		documents = append(documents, docsByID[id])
-	}
+	documents, total := r.services.TimeTravel.PageDocuments(docsByID, skip, limit)
 	c.JSON(http.StatusOK, gin.H{
 		"lsn":        lsn,
 		"collection": collection,
-		"total":      len(docsByID),
+		"total":      total,
 		"documents":  documents,
 	})
 }
