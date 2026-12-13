@@ -77,6 +77,10 @@ entry — a synchronization barrier, not in-proxy capture).
   projects and for the branch lookups in merge, pin and snapshot.
   `errors.Is` still matches the original error.
   ([#288](https://github.com/argon-lab/argon/issues/288))
+- `GET /api/v1/status/ingesters` leaves out `last_captured_at`,
+  `last_event_at` and `waiting_since` until they have a value, instead of
+  reporting `0001-01-01T00:00:00Z`, and writes every timestamp in UTC.
+  ([#286](https://github.com/argon-lab/argon/issues/286))
 
 ## [2.13.3] - 2026-12-02
 
