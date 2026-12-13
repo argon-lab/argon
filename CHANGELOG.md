@@ -13,6 +13,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- The console's branch page now lists the branch's snapshots (LSN, collection,
+  document count, size and creation time, newest first) and refreshes the list
+  after you create one.
+  ([#292](https://github.com/argon-lab/argon/issues/292))
+
 - The REST time-travel info endpoint now returns snake_case keys, including
   `earliest_lsn`, `latest_lsn` and `entry_count`. The console uses these
   keys. The PascalCase keys are deprecated but remain available.
