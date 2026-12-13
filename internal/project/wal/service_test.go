@@ -15,3 +15,17 @@ func TestCreateProjectRejectsBlankName(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateProjectRejectsSlashInName(t *testing.T) {
+	s := &ProjectService{}
+	for _, name := range []string{"a/b", "/", "team/", "a%2Fb/c"} {
+		_, err := s.CreateProject(name)
+		if !errors.Is(err, wal.ErrProjectNameSlash) {
+			t.Errorf("CreateProject(%q) err = %v, want ErrProjectNameSlash", name, err)
+			continue
+		}
+		if err.Error() != "project name must not contain '/'" {
+			t.Errorf("CreateProject(%q) message = %q", name, err.Error())
+		}
+	}
+}

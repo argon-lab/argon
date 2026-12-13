@@ -587,8 +587,17 @@ var ErrBranchExists = branchwal.ErrBranchExists
 // ErrBranchNameEmpty reports a branch or sandbox name that is blank after trimming.
 var ErrBranchNameEmpty = branchwal.ErrBranchNameEmpty
 
+// ErrBranchNameSlash reports a branch or sandbox name that contains '/'.
+var ErrBranchNameSlash = branchwal.ErrBranchNameSlash
+
 // ErrProjectNameEmpty reports a project name that is blank after trimming.
 var ErrProjectNameEmpty = wal.ErrProjectNameEmpty
+
+// ErrProjectNameSlash reports a project name that contains '/'.
+var ErrProjectNameSlash = wal.ErrProjectNameSlash
+
+// ErrPinNameSlash reports a pin name that contains '/'.
+var ErrPinNameSlash = pin.ErrPinNameSlash
 
 // ErrCredentialUnavailable reports a deployment that cannot issue sandbox
 // credentials: it does not enforce authentication, or the engine may not

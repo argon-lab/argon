@@ -57,6 +57,11 @@ var ErrBranchExists = errors.New("branch already exists")
 // ErrBranchNameEmpty reports a branch name that is blank after trimming.
 var ErrBranchNameEmpty = errors.New("branch name must not be empty")
 
+// ErrBranchNameSlash reports a branch or sandbox name that contains '/'. The
+// REST router splits paths on '/', so such a branch could be created but
+// never reached through the API, the console or the SDK.
+var ErrBranchNameSlash = errors.New("branch name must not contain '/'")
+
 // SetDeleteGuard registers a check that can refuse DeleteBranch.
 func (s *BranchService) SetDeleteGuard(guard func(branchID string) error) {
 	s.deleteGuard = guard
@@ -267,6 +272,9 @@ func (s *BranchService) CreateCredentialSandbox(projectID, name, parentID string
 func (s *BranchService) createBranch(projectID, name, parentID string, credentialExpiry *time.Time) (*wal.Branch, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, ErrBranchNameEmpty
+	}
+	if strings.Contains(name, "/") {
+		return nil, ErrBranchNameSlash
 	}
 	// The usual answer for a name in use. Creates that arrive together all
 	// pass this check; the unique index decides among them in insertBranch.
@@ -772,6 +780,9 @@ func (s *BranchService) CreateBranchWithData(branch *wal.Branch) error {
 	// through createBranch, so the blank-name rule is repeated here.
 	if strings.TrimSpace(branch.Name) == "" {
 		return ErrBranchNameEmpty
+	}
+	if strings.Contains(branch.Name, "/") {
+		return ErrBranchNameSlash
 	}
 	// Check if branch already exists
 	existing, _ := s.GetBranch(branch.ProjectID, branch.Name)

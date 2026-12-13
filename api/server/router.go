@@ -255,7 +255,7 @@ func (r *Router) stopIngester(branchID string) error {
 // server cannot fulfil as asked, and anything else is a server error.
 func sandboxCreateStatus(err error) int {
 	switch {
-	case errors.Is(err, walcli.ErrBranchNameEmpty):
+	case isInvalidName(err):
 		return http.StatusBadRequest
 	case errors.Is(err, walcli.ErrBranchExists):
 		return http.StatusConflict
@@ -264,6 +264,16 @@ func sandboxCreateStatus(err error) int {
 	default:
 		return http.StatusInternalServerError
 	}
+}
+
+// isInvalidName reports a create refused for its name: blank, or containing
+// '/', which this router could never route back to the new resource.
+func isInvalidName(err error) bool {
+	return errors.Is(err, walcli.ErrBranchNameEmpty) ||
+		errors.Is(err, walcli.ErrBranchNameSlash) ||
+		errors.Is(err, walcli.ErrProjectNameEmpty) ||
+		errors.Is(err, walcli.ErrProjectNameSlash) ||
+		errors.Is(err, walcli.ErrPinNameSlash)
 }
 
 func abortErr(c *gin.Context, status int, err error) {
@@ -310,7 +320,7 @@ func (r *Router) createProject(c *gin.Context) {
 	project, err := r.services.Projects.CreateProject(body.Name)
 	if err != nil {
 		status := http.StatusConflict
-		if errors.Is(err, walcli.ErrProjectNameEmpty) {
+		if isInvalidName(err) {
 			status = http.StatusBadRequest
 		}
 		abortErr(c, status, err)
@@ -365,7 +375,7 @@ func (r *Router) createBranch(c *gin.Context) {
 	branch, err := r.services.Branches.CreateBranch(projectID, body.Name, parent.ID)
 	if err != nil {
 		status := http.StatusConflict
-		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+		if isInvalidName(err) {
 			status = http.StatusBadRequest
 		}
 		abortErr(c, status, err)
@@ -588,7 +598,11 @@ func (r *Router) createPin(c *gin.Context) {
 	}
 	pin, err := r.services.Pins.Create(projectID, branch.ID, body.Name, body.LSN, body.Note)
 	if err != nil {
-		abortErr(c, http.StatusConflict, err)
+		status := http.StatusConflict
+		if isInvalidName(err) {
+			status = http.StatusBadRequest
+		}
+		abortErr(c, status, err)
 		return
 	}
 	c.JSON(http.StatusCreated, pin)
@@ -626,7 +640,7 @@ func (r *Router) branchFromPin(c *gin.Context) {
 	branch, err := r.services.Restore.CreateBranchFromPin(projectID, pin.BranchID, body.Name, pin.LSN)
 	if err != nil {
 		status := http.StatusConflict
-		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+		if isInvalidName(err) {
 			status = http.StatusBadRequest
 		}
 		abortErr(c, status, err)
@@ -671,7 +685,7 @@ func (r *Router) sandboxFromPin(c *gin.Context) {
 	branch, err := r.services.Restore.CreateBranchFromPin(projectID, pin.BranchID, name, pin.LSN)
 	if err != nil {
 		status := http.StatusConflict
-		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+		if isInvalidName(err) {
 			status = http.StatusBadRequest
 		}
 		abortErr(c, status, err)

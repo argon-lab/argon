@@ -69,6 +69,11 @@ func (s *ProjectService) CreateProject(name string) (*wal.Project, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, wal.ErrProjectNameEmpty
 	}
+	// The REST router splits paths on '/', so such a name could be created
+	// but never reached through the API, the console or the SDK.
+	if strings.Contains(name, "/") {
+		return nil, wal.ErrProjectNameSlash
+	}
 	ctx := context.Background()
 
 	if existing, _ := s.GetProjectByName(name); existing != nil {
