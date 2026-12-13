@@ -665,7 +665,7 @@ function TimeTravel({ project, branch }: { project: string; branch: string }) {
   const [lsn, setLsn] = useState<number | null>(null);
   const [collection, setCollection] = useState("");
   const [playing, setPlaying] = useState(false);
-  const effectiveLSN = lsn ?? info.data?.LatestLSN ?? 0;
+  const effectiveLSN = lsn ?? info.data?.latest_lsn ?? 0;
 
   // The frames worth landing on: LSNs where a data entry changed state.
   // Falls back to the endpoints if nothing carries a collection yet.
@@ -675,8 +675,8 @@ function TimeTravel({ project, branch }: { project: string; branch: string }) {
       if (e.collection) s.add(e.lsn);
     }
     if (info.data) {
-      s.add(info.data.EarliestLSN);
-      s.add(info.data.LatestLSN);
+      s.add(info.data.earliest_lsn);
+      s.add(info.data.latest_lsn);
     }
     return [...s].sort((a, b) => a - b);
   }, [history.data, info.data]);
@@ -701,7 +701,7 @@ function TimeTravel({ project, branch }: { project: string; branch: string }) {
   const summary = useQuery({
     queryKey: ["tt-summary", project, branch, effectiveLSN],
     queryFn: () => api.timeTravelSummary(project, branch, effectiveLSN),
-    enabled: !!info.data && info.data.EntryCount > 0,
+    enabled: !!info.data && info.data.entry_count > 0,
     placeholderData: (prev) => prev, // hold the last frame while the next loads — no flicker
   });
   const docs = useQuery({
@@ -725,7 +725,7 @@ function TimeTravel({ project, branch }: { project: string; branch: string }) {
       </Panel>
     );
   const i = info.data!;
-  if (i.EntryCount === 0) {
+  if (i.entry_count === 0) {
     return (
       <Panel title="04 · Time travel">
         <p className="text-sm text-brand-text-darker">
@@ -738,7 +738,7 @@ function TimeTravel({ project, branch }: { project: string; branch: string }) {
   const stepTo = (dir: 1 | -1) => {
     setPlaying(false);
     setLsn((cur) => {
-      const at = cur ?? i.LatestLSN;
+      const at = cur ?? i.latest_lsn;
       const next =
         dir === 1
           ? stops.find((s) => s > at)
@@ -759,7 +759,7 @@ function TimeTravel({ project, branch }: { project: string; branch: string }) {
         <Button
           tone="solid"
           onClick={() => {
-            if (effectiveLSN >= i.LatestLSN && !playing) setLsn(stops[0]);
+            if (effectiveLSN >= i.latest_lsn && !playing) setLsn(stops[0]);
             setPlaying((p) => !p);
           }}
         >
@@ -767,18 +767,18 @@ function TimeTravel({ project, branch }: { project: string; branch: string }) {
         </Button>
         <Button
           onClick={() => stepTo(1)}
-          disabled={effectiveLSN >= i.LatestLSN}
+          disabled={effectiveLSN >= i.latest_lsn}
         >
           ▶
         </Button>
         <span className="font-mono text-xs text-brand-muted">
-          lsn {i.EarliestLSN}
+          lsn {i.earliest_lsn}
         </span>
         <input
           aria-label="History position (LSN)"
           type="range"
-          min={i.EarliestLSN}
-          max={i.LatestLSN}
+          min={i.earliest_lsn}
+          max={i.latest_lsn}
           value={effectiveLSN}
           onChange={(e) => {
             setPlaying(false);
@@ -787,10 +787,10 @@ function TimeTravel({ project, branch }: { project: string; branch: string }) {
           className="w-56 accent-[#96A7FF]"
         />
         <span className="font-mono text-xs text-brand-muted">
-          {i.LatestLSN}
+          {i.latest_lsn}
         </span>
         <Badge tone="primary">@ {effectiveLSN}</Badge>
-        {effectiveLSN !== i.LatestLSN && (
+        {effectiveLSN !== i.latest_lsn && (
           <button
             className="font-mono text-xs text-brand-muted hover:text-brand-primary"
             onClick={() => {

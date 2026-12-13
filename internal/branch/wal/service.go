@@ -641,11 +641,10 @@ func (s *BranchService) requireNoChildren(ctx context.Context, branch *wal.Branc
 		}
 	}
 
-	return formatActiveChildrenError(branch.Name, names, extra)
+	return formatActiveChildrenError(names, extra)
 }
 
-func formatActiveChildrenError(branchName string, childNames []string, extra int) error {
-	_ = branchName
+func formatActiveChildrenError(childNames []string, extra int) error {
 	if len(childNames) == 0 {
 		return ErrBranchHasChildren
 	}
