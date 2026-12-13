@@ -38,14 +38,15 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
-- CLI tables and messages now show timestamps in UTC using RFC 3339
-  (for example, `2026-12-11T23:18:14Z`). `-o json` output is unchanged.
-  ([#287](https://github.com/argon-lab/argon/issues/287))
-
 - `argon sandbox sweep -o json` returns empty arrays instead of `null` for
   `reaped` and `skipped`. Each skipped sandbox now has separate `branch` and
   `reason` fields instead of a single string. Table output is unchanged.
   ([#275](https://github.com/argon-lab/argon/issues/275))
+
+- CLI tables and messages, including errors resolving `--time`, now show
+  timestamps in UTC using RFC 3339 (for example, `2026-12-11T23:18:14Z`).
+  `-o json` output is unchanged.
+  ([#287](https://github.com/argon-lab/argon/issues/287))
 
 - `argon sandbox extend -p P -b S --ttl 2h` sets a sandbox's expiry to now
   plus the TTL, as REST and `argon_sandbox_extend` already could. It refuses
