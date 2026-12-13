@@ -207,7 +207,7 @@ func (s *Service) ApplyToSource(ctx context.Context, planID primitive.ObjectID, 
 	}
 	source, err := s.branches.GetBranchByID(plan.SourceBranchID)
 	if err != nil {
-		return nil, fmt.Errorf("source branch not found: %w", err)
+		return nil, wal.WrapNotFound("source branch", err)
 	}
 	if source.HeadLSN != plan.SourceHead || source.MutationVersion != plan.SourceVersion {
 		return nil, fmt.Errorf("stale plan: branch %s changed since preview; run preview again", source.Name)
@@ -399,7 +399,7 @@ func transientTransaction(err error) bool {
 func (s *Service) admitWriteBack(ctx context.Context, branchID, databaseName string) (*wal.Branch, error) {
 	branch, status, err := ingest.ReadCaptureStatus(ctx, s.plans.Database(), branchID)
 	if err != nil {
-		return nil, fmt.Errorf("target branch not found: %w", err)
+		return nil, wal.WrapNotFound("target branch", err)
 	}
 	if !branch.IsFollower() {
 		return branch, fmt.Errorf("branch %s does not follow an external database; apply the plan without write-back", branch.Name)

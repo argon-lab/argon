@@ -560,7 +560,7 @@ func (r *Router) extendSandbox(c *gin.Context) {
 		TTLMinutes float64 `json:"ttl_minutes" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		abortErr(c, http.StatusBadRequest, err)
+		abortBindErr(c, err, &body)
 		return
 	}
 	ttl := time.Duration(body.TTLMinutes * float64(time.Minute))

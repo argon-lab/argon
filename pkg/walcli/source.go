@@ -180,11 +180,11 @@ type InexactRange struct {
 func (s *Services) followedBranch(ctx context.Context, projectName string) (*wal.Project, *wal.Branch, *source.Binding, error) {
 	project, err := s.Projects.GetProjectByName(projectName)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("project %q not found: %w", projectName, err)
+		return nil, nil, nil, wal.WrapNotFound(fmt.Sprintf("project %q", projectName), err)
 	}
 	branch, err := s.Branches.GetBranch(project.ID, "main")
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("main branch of %q not found: %w", projectName, err)
+		return nil, nil, nil, wal.WrapNotFound(fmt.Sprintf("main branch of %q", projectName), err)
 	}
 	binding, err := s.Sources.Get(ctx, branch.ID)
 	if err != nil {

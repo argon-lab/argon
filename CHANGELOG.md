@@ -42,6 +42,10 @@ entry — a synchronization barrier, not in-proxy capture).
   given. With a collection, it supports `--limit` (default 50) and `--skip`
   and reports the total before pagination.
   ([#290](https://github.com/argon-lab/argon/issues/290))
+- `argon sandbox sweep -o json` returns empty arrays instead of `null` for
+  `reaped` and `skipped`. Each skipped sandbox now has separate `branch` and
+  `reason` fields instead of a single string. Table output is unchanged.
+  ([#275](https://github.com/argon-lab/argon/issues/275))
 
 - `argon sandbox extend -p P -b S --ttl 2h` sets a sandbox's expiry to now
   plus the TTL, as REST and `argon_sandbox_extend` already could. It refuses
@@ -64,6 +68,18 @@ entry — a synchronization barrier, not in-proxy capture).
 - `argon time-travel query -c COLLECTION` prints one JSON document per line
   in storage-key order instead of listing internal keys. `-o json` is unchanged.
   ([#277](https://github.com/argon-lab/argon/issues/277))
+- CLI errors for something that is not there read as one sentence:
+  `merge plan 000000000000000000000000 not found` instead of
+  `merge plan not found: mongo: no documents in result`, and
+  `branch "nosuch" not found` instead of
+  `branch "nosuch" not found: branch not found`. The same holds for
+  projects and for the branch lookups in merge, pin and snapshot.
+  `errors.Is` still matches the original error.
+  ([#288](https://github.com/argon-lab/argon/issues/288))
+- `GET /api/v1/status/ingesters` leaves out `last_captured_at`,
+  `last_event_at` and `waiting_since` until they have a value, instead of
+  reporting `0001-01-01T00:00:00Z`, and writes every timestamp in UTC.
+  ([#286](https://github.com/argon-lab/argon/issues/286))
 
 ## [2.13.3] - 2026-12-02
 

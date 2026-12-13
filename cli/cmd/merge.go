@@ -370,7 +370,7 @@ An unreadable plan is listed with its ID and error.`,
 		}
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 
 		entries, err := services.Merge.ListPlanEntries(cmd.Context(), project.ID)
