@@ -39,15 +39,14 @@ export type Entry = {
   actor?: string;
 };
 
-// TimeTravelInfo has no json tags server-side; fields arrive as Go names.
 export type TimeTravelInfo = {
-  BranchID: string;
-  BranchName: string;
-  EarliestLSN: number;
-  LatestLSN: number;
-  EarliestTime?: string;
-  LatestTime?: string;
-  EntryCount: number;
+  branch_id: string;
+  branch_name: string;
+  earliest_lsn: number;
+  latest_lsn: number;
+  earliest_time: string;
+  latest_time: string;
+  entry_count: number;
 };
 
 export type MergeChange = {

@@ -846,7 +846,23 @@ func (r *Router) timeTravelInfo(c *gin.Context) {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, info)
+	// Keep the original Go field names for clients that predate the snake_case keys.
+	c.JSON(http.StatusOK, gin.H{
+		"branch_id":     info.BranchID,
+		"branch_name":   info.BranchName,
+		"earliest_lsn":  info.EarliestLSN,
+		"latest_lsn":    info.LatestLSN,
+		"earliest_time": info.EarliestTime,
+		"latest_time":   info.LatestTime,
+		"entry_count":   info.EntryCount,
+		"BranchID":      info.BranchID,
+		"BranchName":    info.BranchName,
+		"EarliestLSN":   info.EarliestLSN,
+		"LatestLSN":     info.LatestLSN,
+		"EarliestTime":  info.EarliestTime,
+		"LatestTime":    info.LatestTime,
+		"EntryCount":    info.EntryCount,
+	})
 }
 
 func (r *Router) listSnapshots(c *gin.Context) {

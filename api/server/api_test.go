@@ -159,8 +159,21 @@ func TestAPI_ControlPlaneFlow(t *testing.T) {
 	assert.NotContains(t, state, "n1", "the merged document is gone again")
 
 	// Time travel info + snapshot.
-	code, _ = do(t, router, "GET", "/api/v1/projects/api-test/branches/main/time-travel", nil)
+	code, resp = do(t, router, "GET", "/api/v1/projects/api-test/branches/main/time-travel", nil)
 	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, main.ID, resp["branch_id"])
+	assert.Equal(t, main.Name, resp["branch_name"])
+	for key, legacy := range map[string]string{
+		"branch_id": "BranchID", "branch_name": "BranchName",
+		"earliest_lsn": "EarliestLSN", "latest_lsn": "LatestLSN",
+		"earliest_time": "EarliestTime", "latest_time": "LatestTime",
+		"entry_count": "EntryCount",
+	} {
+		require.Contains(t, resp, key)
+		require.Contains(t, resp, legacy)
+		assert.Equal(t, resp[legacy], resp[key], "%s must match %s", key, legacy)
+	}
+
 	code, _ = do(t, router, "POST", "/api/v1/projects/api-test/branches/main/snapshots", nil)
 	require.Equal(t, http.StatusCreated, code)
 

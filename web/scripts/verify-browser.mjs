@@ -243,7 +243,7 @@ try {
   );
   const info = await docs.json();
   const state = await context.request.get(
-    `${origin}/api/v1/projects/${project}/branches/${scenario.branch}/time-travel/query?lsn=${info.LatestLSN}&collection=orders`,
+    `${origin}/api/v1/projects/${project}/branches/${scenario.branch}/time-travel/query?lsn=${info.latest_lsn}&collection=orders`,
   );
   assert.equal(
     (await state.json()).documents.find((d) => d._id === "o1").price,
