@@ -43,6 +43,10 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- `argon time-travel query` defaults to the branch head unless `--lsn` is
+  given. With a collection, it supports `--limit` (default 50) and `--skip`
+  and reports the total before pagination.
+  ([#290](https://github.com/argon-lab/argon/issues/290))
 - `argon sandbox sweep -o json` returns empty arrays instead of `null` for
   `reaped` and `skipped`. Each skipped sandbox now has separate `branch` and
   `reason` fields instead of a single string. Table output is unchanged.
