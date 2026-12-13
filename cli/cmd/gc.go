@@ -51,7 +51,7 @@ that is what a retention window means. Use --dry-run to preview.`,
 		}
 		project, err := services.Projects.GetProjectByName(projectName)
 		if err != nil {
-			return fmt.Errorf("project %q not found: %w", projectName, err)
+			return notFound(err, "project %q", projectName)
 		}
 
 		report, err := services.RunGC(context.Background(), project.ID, retention, dryRun)

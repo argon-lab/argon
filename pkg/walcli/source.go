@@ -151,8 +151,8 @@ type SourceInfo struct {
 	Unverified bool `json:"unverified,omitempty"`
 
 	UpdatedAt      time.Time `json:"updated_at"`
-	LastCapturedAt time.Time `json:"last_captured_at,omitempty"`
-	LastEventAt    time.Time `json:"last_event_at,omitempty"`
+	LastCapturedAt time.Time `json:"last_captured_at,omitzero"`
+	LastEventAt    time.Time `json:"last_event_at,omitzero"`
 	LastEventLagMS int64     `json:"last_event_lag_ms,omitempty"`
 	// WaitingSince is set while a running follower holds a change it has
 	// read but not stored: it waits for the source's next oplog entry, which
@@ -180,11 +180,11 @@ type InexactRange struct {
 func (s *Services) followedBranch(ctx context.Context, projectName string) (*wal.Project, *wal.Branch, *source.Binding, error) {
 	project, err := s.Projects.GetProjectByName(projectName)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("project %q not found: %w", projectName, err)
+		return nil, nil, nil, wal.WrapNotFound(fmt.Sprintf("project %q", projectName), err)
 	}
 	branch, err := s.Branches.GetBranch(project.ID, "main")
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("main branch of %q not found: %w", projectName, err)
+		return nil, nil, nil, wal.WrapNotFound(fmt.Sprintf("main branch of %q", projectName), err)
 	}
 	binding, err := s.Sources.Get(ctx, branch.ID)
 	if err != nil {

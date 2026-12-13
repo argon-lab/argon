@@ -300,6 +300,14 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	call("collections", "prepare", "pagination", "-p", project)
+	docs := make([]any, 51)
+	for i := range docs {
+		docs[i] = bson.M{"_id": i}
+	}
+	if _, err := client.Database(dbName).Collection("pagination").InsertMany(ctx, docs); err != nil {
+		t.Fatal(err)
+	}
 	// Pin syncs even when no separate watch process was started.
 	pin := call("pin", "create", "-p", project, "--name", "baseline")["pin"].(map[string]any)
 	if pin["lsn"].(float64) <= 0 {
@@ -318,6 +326,70 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 			t.Fatalf("got %q, want %q", out, want)
 		}
 	})
+	t.Run("time travel defaults to head and pages without changing the total", func(t *testing.T) {
+		var page struct {
+			LSN       int64                      `json:"lsn"`
+			Total     int                        `json:"total"`
+			Documents map[string]json.RawMessage `json:"documents"`
+		}
+		out, stderr, err := invokeCLI(t, uri, "time-travel", "query", "-p", project,
+			"-c", "accounts", "--limit", "1", "--skip", "1", "-o", "json")
+		if err != nil {
+			t.Fatalf("time-travel query: %v %s", err, stderr)
+		}
+		if err := json.Unmarshal([]byte(out), &page); err != nil {
+			t.Fatalf("invalid JSON query output %q: %v", out, err)
+		}
+		head := int64(pin["lsn"].(float64))
+		if page.LSN != head || page.Total != 3 || len(page.Documents) != 1 {
+			t.Fatalf("query LSN=%d, total=%d, page=%v; want head %d and 1 of 3 documents",
+				page.LSN, page.Total, page.Documents, head)
+		}
+		for _, doc := range page.Documents {
+			var account struct {
+				ID int `json:"_id"`
+			}
+			if err := json.Unmarshal(doc, &account); err != nil || account.ID != 1 {
+				t.Fatalf("wrong second account: %s (%v)", doc, err)
+			}
+		}
+
+		out, stderr, err = invokeCLI(t, uri, "time-travel", "query", "-p", project,
+			"-c", "accounts", "--limit", "1", "--skip", "1")
+		if err != nil || out != "{\"_id\":1,\"discount\":0}\n" ||
+			!strings.Contains(stderr, fmt.Sprintf("LSN %d: showing 1 of 3 documents", head)) {
+			t.Fatalf("paged JSON lines: stdout=%q stderr=%q err=%v", out, stderr, err)
+		}
+	})
+	t.Run("collection query defaults to 50 documents", func(t *testing.T) {
+		out, stderr, err := invokeCLI(t, uri, "time-travel", "query", "-p", project, "-c", "pagination")
+		if err != nil {
+			t.Fatalf("time-travel query: %v %s", err, stderr)
+		}
+		lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+		if len(lines) != 50 || !strings.Contains(stderr, "showing 50 of 51 documents") {
+			t.Fatalf("default page: got %d lines and stderr %q, want 50 lines and showing 50 of 51 documents", len(lines), stderr)
+		}
+	})
+	t.Run("time travel summary defaults to head", func(t *testing.T) {
+		state := call("time-travel", "query", "-p", project)
+		if state["lsn"] != pin["lsn"] {
+			t.Fatalf("summary LSN = %v, want branch head %v", state["lsn"], pin["lsn"])
+		}
+		zero := call("time-travel", "query", "-p", project, "--lsn", "0")
+		if zero["lsn"] != float64(0) {
+			t.Fatalf("explicit zero LSN became %v", zero["lsn"])
+		}
+	})
+	t.Run("time travel rejects negative LSNs", func(t *testing.T) {
+		for _, extra := range [][]string{{"-c", "accounts"}, nil} {
+			args := append([]string{"time-travel", "query", "-p", project, "--lsn", "-1"}, extra...)
+			if _, stderr, err := invokeCLI(t, uri, args...); err == nil || !strings.Contains(stderr, "invalid LSN: -1") {
+				t.Fatalf("%v must be rejected: %v %s", args, err, stderr)
+			}
+		}
+	})
+
 	// Duplicate pin creation fails after synchronization has started capture.
 	// Error returns must also join its checkpoint worker before process exit.
 	if _, _, err := invokeCLI(t, uri, "pin", "create", "-p", project, "--name", "baseline", "--output", "json"); err == nil {
@@ -817,7 +889,7 @@ func (p *mcpProcess) close() error {
 var mcpToolNames = []string{
 	"argon_branch_list", "argon_connect", "argon_diff", "argon_merge_apply", "argon_merge_preview",
 	"argon_pin_create", "argon_pin_list", "argon_pin_sandbox", "argon_project_list", "argon_sandbox_create",
-	"argon_sandbox_discard", "argon_sandbox_extend", "argon_sandbox_keep", "argon_snapshot_create", "argon_undo",
+	"argon_sandbox_discard", "argon_sandbox_extend", "argon_sandbox_keep", "argon_snapshot_create", "argon_time_travel_query", "argon_undo",
 }
 
 // A client that only wants to know what the server offers, such as a directory
@@ -867,7 +939,7 @@ func TestCLIMCPServesWithoutMongoDB(t *testing.T) {
 
 	// Restrictions are applied to the list without a database as well.
 	readOnly := startMCPProcess(t, unreachable, "--read-only")
-	if names := readOnly.toolNames(); !reflect.DeepEqual(names, []string{"argon_branch_list", "argon_diff", "argon_pin_list", "argon_project_list"}) {
+	if names := readOnly.toolNames(); !reflect.DeepEqual(names, []string{"argon_branch_list", "argon_diff", "argon_pin_list", "argon_project_list", "argon_time_travel_query"}) {
 		t.Fatalf("--read-only without a database: %v", names)
 	}
 	if err := readOnly.close(); err != nil {
@@ -1032,5 +1104,38 @@ func TestCLIMCPConnectsWhenMongoDBBecomesReachable(t *testing.T) {
 		bson.M{"capture_status.state": "stopped", "capture_status.actor": "agent:run"})
 	if err != nil || stopped != 1 {
 		t.Fatalf("the sandbox's capture should be recorded as stopped: count=%d error=%v", stopped, err)
+	}
+}
+
+func TestCLIRejectsBlankNames(t *testing.T) {
+	uri := os.Getenv("ARGON_TEST_AUTH_MONGODB_URI")
+	if uri == "" {
+		t.Skip("set ARGON_TEST_AUTH_MONGODB_URI to test blank names")
+	}
+	metadata := "argon_cli_blankname_" + primitive.NewObjectID().Hex()
+	t.Setenv("ARGON_METADATA_DB", metadata)
+	ctx := context.Background()
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = client.Database(metadata).Drop(ctx)
+		_ = client.Disconnect(ctx)
+	})
+	for _, name := range []string{"", "  "} {
+		out, stderr, err := invokeCLI(t, uri, "projects", "create", name)
+		if err == nil || !strings.Contains(out+stderr, "project name must not be empty") {
+			t.Fatalf("projects create %q: err=%v out=%q stderr=%q", name, err, out, stderr)
+		}
+	}
+	if _, stderr, err := invokeCLI(t, uri, "projects", "create", "blankname"); err != nil {
+		t.Fatalf("create project: %v %s", err, stderr)
+	}
+	for _, name := range []string{"", "  "} {
+		out, stderr, err := invokeCLI(t, uri, "branches", "create", "-p", "blankname", name)
+		if err == nil || !strings.Contains(out+stderr, "branch name must not be empty") {
+			t.Fatalf("branches create %q: err=%v out=%q stderr=%q", name, err, out, stderr)
+		}
 	}
 }
