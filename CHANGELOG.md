@@ -13,6 +13,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- The REST time-travel info endpoint now returns snake_case keys, including
+  `earliest_lsn`, `latest_lsn` and `entry_count`. The console uses these
+  keys. The PascalCase keys are deprecated but remain available.
+  ([#282](https://github.com/argon-lab/argon/issues/282))
+
 - `examples/mongoose-branch/demo.mjs` writes through Mongoose in a checked-out
   branch, reviews its document diff, and verifies the merge on `main`.
   ([#77](https://github.com/argon-lab/argon/issues/77))

@@ -298,6 +298,11 @@ GET    /api/v1/meta
 GET    /api/v1/status/ingesters
 ```
 
+`GET /api/v1/projects/:p/branches/:b/time-travel` returns `branch_id`,
+`branch_name`, `earliest_lsn`, `latest_lsn`, `earliest_time`, `latest_time`
+and `entry_count`. The PascalCase keys are deprecated but still return the
+same values for existing clients.
+
 Sandbox-creating endpoints start a supervised ingester. Errors return
 `{"error": "..."}` with a meaningful status. Listing sandboxes omits
 `connection_string` for a sandbox created with `credential: true`.
