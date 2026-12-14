@@ -108,7 +108,7 @@ it again right after creating its collection.`,
 			// the command's output, the only place Argon ever returns it.
 			out := cmd.OutOrStdout()
 			fmt.Fprintf(out, "Sandbox %q forked from %s at LSN %d.\n", info.BranchName, info.ForkedFrom, info.ForkLSN)
-			fmt.Fprintf(out, "Expires: %s\n", info.ExpiresAt.Format(time.RFC3339))
+			fmt.Fprintf(out, "Expires: %s\n", formatTableTime(info.ExpiresAt))
 			fmt.Fprintf(out, "Connection string:\n  %s\n", uri)
 			printIndexNotes(cmd, info.IndexNotes)
 			if !watch {
@@ -167,7 +167,7 @@ var sandboxListCmd = &cobra.Command{
 			if state == "" {
 				state = "released"
 			}
-			expiry := b.ExpiresAt.Format(time.RFC3339)
+			expiry := formatTableTime(*b.ExpiresAt)
 			if b.IsExpired(now) {
 				expiry += " (expired)"
 			}
@@ -274,7 +274,7 @@ replaces the old one, so --ttl can also shorten it.`,
 		if jsonOutput(cmd) {
 			return writeJSON(cmd, map[string]any{"branch_id": branchID, "expires_at": expires})
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Expires: %s\n", expires.Format(time.RFC3339))
+		fmt.Fprintf(cmd.OutOrStdout(), "Expires: %s\n", formatTableTime(expires))
 		return nil
 	},
 }

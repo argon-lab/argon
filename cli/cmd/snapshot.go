@@ -107,7 +107,7 @@ var snapshotListCmd = &cobra.Command{
 		fmt.Printf("%-8s %-24s %8s %10s %s\n", "LSN", "COLLECTION", "DOCS", "BYTES", "CREATED")
 		for _, s := range snaps {
 			fmt.Printf("%-8d %-24s %8d %10d %s\n",
-				s.LSN, s.Collection, s.DocCount, s.SizeBytes, s.CreatedAt.Format("2006-01-02 15:04:05"))
+				s.LSN, s.Collection, s.DocCount, s.SizeBytes, formatTableTime(s.CreatedAt))
 		}
 		return nil
 	},

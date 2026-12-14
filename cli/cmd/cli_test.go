@@ -28,6 +28,10 @@ func TestCLIHelperProcess(t *testing.T) {
 	if os.Getenv("ARGON_CLI_TEST_HELPER") != "1" {
 		return
 	}
+	// Set the zone in the CLI process, even on systems that ignore TZ.
+	if os.Getenv("ARGON_CLI_TEST_NON_UTC") == "1" {
+		time.Local = time.FixedZone("UTC-5", -5*60*60)
+	}
 	for i, arg := range os.Args {
 		if arg == "--" {
 			rootCmd.SetArgs(os.Args[i+1:])
@@ -275,6 +279,52 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 		_ = client.Database(metadataDatabase()).Drop(cleanup)
 	}()
 	call("projects", "list")
+	t.Run("project list shows the creation time in UTC", func(t *testing.T) {
+		createdAt, err := time.Parse(time.RFC3339Nano, created["created_at"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, stderr, err := invokeCLI(t, uri, "projects", "list")
+		if err != nil {
+			t.Fatalf("projects list: %v %s", err, stderr)
+		}
+		if want := "Created: " + createdAt.UTC().Format(time.RFC3339) + "\n"; !strings.Contains(out, want) {
+			t.Errorf("projects list missing %q in %q", want, out)
+		}
+	})
+	t.Run("sandbox create and list show the same UTC expiry", func(t *testing.T) {
+		t.Setenv("ARGON_CLI_TEST_NON_UTC", "1")
+		out, stderr, err := invokeCLI(t, uri, "sandbox", "create", "-p", project, "--name", "clock", "--ttl", "1h")
+		if err != nil {
+			t.Fatalf("sandbox create: %v %s", err, stderr)
+		}
+		t.Cleanup(func() {
+			if _, stderr, err := invokeCLI(t, uri, "sandbox", "discard", "-p", project, "-b", "clock"); err != nil {
+				t.Errorf("sandbox discard: %v %s", err, stderr)
+			}
+		})
+		_, rest, _ := strings.Cut(out, "Expires: ")
+		expiry, _, _ := strings.Cut(rest, "\n")
+		if _, err := time.Parse(time.RFC3339, expiry); err != nil || !strings.HasSuffix(expiry, "Z") {
+			t.Fatalf("sandbox create expiry = %q, want a UTC RFC 3339 timestamp", expiry)
+		}
+		list, stderr, err := invokeCLI(t, uri, "sandbox", "list", "-p", project)
+		if err != nil || !strings.Contains(list, expiry) {
+			t.Fatalf("sandbox list: want expiry %q, got %q: %v %s", expiry, list, err, stderr)
+		}
+	})
+	t.Run("time lookup errors show UTC timestamps", func(t *testing.T) {
+		_, stderr, err := invokeCLI(t, uri, "pin", "create", "-p", project, "--name", "old",
+			"--time", "2000-01-01T00:00:00+02:00")
+		if err == nil || !strings.Contains(stderr, "no entries found before timestamp 1999-12-31T22:00:00Z") {
+			t.Errorf("pin create: %v %s", err, stderr)
+		}
+		_, stderr, err = invokeCLI(t, uri, "restore", "preview", "-p", project, "-b", "main",
+			"--time", "2099-12-15T10:16:25-05:00")
+		if err == nil || !strings.Contains(stderr, "cannot find LSN for future timestamp 2099-12-15T15:16:25Z") {
+			t.Errorf("restore preview: %v %s", err, stderr)
+		}
+	})
 	checkout := call("checkout", "-p", project)
 	dbName := checkout["physical_db"].(string)
 	databases = append(databases, dbName)

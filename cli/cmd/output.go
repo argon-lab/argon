@@ -4,9 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/spf13/cobra"
 )
+
+func formatTableTime(t time.Time) string {
+	return t.UTC().Format(time.RFC3339)
+}
 
 func jsonOutput(cmd *cobra.Command) bool {
 	format, _ := cmd.Flags().GetString("output")

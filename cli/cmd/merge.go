@@ -427,7 +427,7 @@ An unreadable plan is listed with its ID and error.`,
 			}
 			fmt.Printf("%-26s %-10s %-16s %8d %10d %s\n",
 				p.ID.Hex(), p.Status, p.SourceBranch+"→"+p.TargetBranch,
-				len(p.Changes), len(p.Conflicts), p.CreatedAt.Format("2006-01-02 15:04:05"))
+				len(p.Changes), len(p.Conflicts), formatTableTime(p.CreatedAt))
 			printExactBytesWarning(cmd.OutOrStdout(), count)
 			if followed[p.TargetBranchID] != "" {
 				fmt.Fprintln(cmd.OutOrStdout(), walcli.WriteBackReviewAdvice(projectName))

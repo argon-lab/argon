@@ -409,7 +409,7 @@ Example:
 		fmt.Fprintf(out, "Import Status for Project '%s'\n", report.Project)
 		fmt.Fprintf(out, "   Project ID: %s\n", report.ProjectID)
 		fmt.Fprintf(out, "   Branch ID: %s\n", report.BranchID)
-		fmt.Fprintf(out, "   Created: %s\n", report.CreatedAt.Format(time.RFC3339))
+		fmt.Fprintf(out, "   Created: %s\n", formatTableTime(report.CreatedAt))
 		fmt.Fprintf(out, "   WAL Range: LSN %d - %d\n", report.EarliestLSN, report.LatestLSN)
 		fmt.Fprintf(out, "   Total Entries: %d\n", report.EntryCount)
 		fmt.Fprintf(out, "   Importing: %t\n", report.Importing)
