@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/argon-lab/argon/v2/pkg/walcli"
@@ -210,7 +211,8 @@ var pinSandboxCmd = &cobra.Command{
 			if _, err := rand.Read(suffix); err != nil {
 				return fmt.Errorf("failed to generate sandbox name: %w", err)
 			}
-			as = name + "-run-" + hex.EncodeToString(suffix)
+			// Pins made before names were checked may contain '/'.
+			as = strings.ReplaceAll(name, "/", "-") + "-run-" + hex.EncodeToString(suffix)
 		}
 		branch, err := services.Restore.CreateBranchFromPin(projectID, branchID, as, lsn)
 		if err != nil {

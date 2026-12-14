@@ -1126,3 +1126,87 @@ func TestCLIRejectsBlankNames(t *testing.T) {
 		}
 	}
 }
+
+// Pins made before names were checked can contain '/'. Their default sandbox
+// name is derived from the pin name and must still be a valid branch name.
+func TestCLIPinSandboxDefaultNameForLegacySlashPin(t *testing.T) {
+	uri := os.Getenv("ARGON_TEST_MONGODB_URI")
+	if uri == "" {
+		t.Skip("set ARGON_TEST_MONGODB_URI to run the MongoDB integration workflow")
+	}
+	metadata := "argon_cli_legacypin_" + primitive.NewObjectID().Hex()
+	t.Setenv("ARGON_METADATA_DB", metadata)
+	ctx := context.Background()
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var databases []string
+	t.Cleanup(func() {
+		for _, name := range databases {
+			_ = client.Database(name).Drop(ctx)
+		}
+		_ = client.Database(metadata).Drop(ctx)
+		_ = client.Disconnect(ctx)
+	})
+	call := func(args ...string) map[string]any {
+		t.Helper()
+		stdout, stderr, err := invokeCLI(t, uri, append(args, "--output", "json")...)
+		if err != nil {
+			t.Fatalf("%v failed: %v %s %s", args, err, stdout, stderr)
+		}
+		var result map[string]any
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+			t.Fatalf("%v output is not one JSON value: %q (%v)", args, stdout, err)
+		}
+		return result
+	}
+	call("projects", "create", "legacypin")
+	call("pin", "create", "-p", "legacypin", "--name", "baseline")
+	// Rename in the database, as an older version that allowed '/' would have stored it.
+	renamed, err := client.Database(metadata).Collection("wal_pins").UpdateOne(ctx, bson.M{"name": "baseline"}, bson.M{"$set": bson.M{"name": "v1/eval"}})
+	if err != nil || renamed.ModifiedCount != 1 {
+		t.Fatalf("rename pin: modified=%v err=%v", renamed, err)
+	}
+	sandbox := call("pin", "sandbox", "-p", "legacypin", "--name", "v1/eval")
+	connection := sandbox["connection_string"].(string)
+	physical := strings.Split(strings.Split(strings.Split(connection, "://")[1], "/")[1], "?")[0]
+	databases = append(databases, physical)
+	name, _ := sandbox["name"].(string)
+	if !strings.HasPrefix(name, "v1-eval-run-") || strings.Contains(name, "/") {
+		t.Fatalf("default sandbox name = %q, want v1-eval-run-<random>", name)
+	}
+}
+
+func TestCLIImportRejectsSlashInProjectName(t *testing.T) {
+	uri := os.Getenv("ARGON_TEST_MONGODB_URI")
+	if uri == "" {
+		t.Skip("set ARGON_TEST_MONGODB_URI to run the MongoDB import checks")
+	}
+	metadata := "argon_cli_importslash_" + primitive.NewObjectID().Hex()
+	t.Setenv("ARGON_METADATA_DB", metadata)
+	ctx := context.Background()
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := client.Database("argon_cli_importslash_src_" + primitive.NewObjectID().Hex())
+	t.Cleanup(func() {
+		_ = source.Drop(ctx)
+		_ = client.Database(metadata).Drop(ctx)
+		_ = client.Disconnect(ctx)
+	})
+	if _, err := source.Collection("items").InsertOne(ctx, bson.M{"_id": 1}); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, err := invokeCLI(t, uri, "import", "database", "--uri", uri, "--database", source.Name(),
+		"--project", "a/b", "--source-quiesced", "--yes")
+	if err == nil || !strings.Contains(out+stderr, "project name must not contain '/'") {
+		t.Fatalf("import with a '/' in the project name: err=%v out=%q stderr=%q", err, out, stderr)
+	}
+	// Neither a published nor a staged project may be left behind.
+	left, err := client.Database(metadata).Collection("wal_projects").CountDocuments(ctx, bson.M{})
+	if err != nil || left != 0 {
+		t.Fatalf("projects left behind by the refused import: count=%d err=%v", left, err)
+	}
+}

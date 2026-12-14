@@ -823,7 +823,7 @@ func toolPinSandbox(ctx context.Context, s *Server, args map[string]interface{})
 	}
 	name := argString(args, "name")
 	if name == "" {
-		name = fmt.Sprintf("%s-run-%s", pin.Name, primitive.NewObjectID().Hex()[18:])
+		name = fmt.Sprintf("%s-run-%s", strings.ReplaceAll(pin.Name, "/", "-"), primitive.NewObjectID().Hex()[18:])
 	}
 	branch, err := s.services.Restore.CreateBranchFromPin(project.ID, pin.BranchID, name, pin.LSN)
 	if err != nil {

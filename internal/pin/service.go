@@ -25,6 +25,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	branchwal "github.com/argon-lab/argon/v2/internal/branch/wal"
@@ -46,6 +47,11 @@ type Pin struct {
 	Note       string    `bson:"note,omitempty" json:"note,omitempty"`
 	CreatedAt  time.Time `bson:"created_at" json:"created_at"`
 }
+
+// ErrPinNameSlash reports a pin name that contains '/'. The REST router splits
+// paths on '/', so such a pin could be created but never reached through the
+// API, the console or the SDK.
+var ErrPinNameSlash = errors.New("pin name must not contain '/'")
 
 // Service manages pins.
 type Service struct {
@@ -94,6 +100,9 @@ func NewService(db *mongo.Database, branches *branchwal.BranchService) (*Service
 func (s *Service) Create(projectID, branchID, name string, lsn int64, note string) (*Pin, error) {
 	if name == "" {
 		return nil, errors.New("pin name must not be empty")
+	}
+	if strings.Contains(name, "/") {
+		return nil, ErrPinNameSlash
 	}
 	branch, err := s.branches.GetBranchByID(branchID)
 	if err != nil {
