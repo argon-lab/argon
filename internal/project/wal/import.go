@@ -43,6 +43,9 @@ func CheckImportTarget(ctx context.Context, db *mongo.Database, name string) err
 // BeginImport reserves a project name before any copying. Staged imports are
 // hidden from normal project lookup/listing until CompleteImport publishes them.
 func (s *ProjectService) BeginImport(ctx context.Context, name string) (_ *wal.Project, err error) {
+	if err = validateProjectName(name); err != nil {
+		return nil, err
+	}
 	project := &wal.Project{ID: primitive.NewObjectID().Hex(), Name: name, CreatedAt: time.Now(), UseWAL: true, Importing: true}
 	if _, err = s.collection.InsertOne(ctx, project); err != nil {
 		return nil, fmt.Errorf("reserve import project: %w", err)

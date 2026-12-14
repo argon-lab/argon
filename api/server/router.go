@@ -17,6 +17,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -680,7 +681,7 @@ func (r *Router) sandboxFromPin(c *gin.Context) {
 			abortErr(c, http.StatusInternalServerError, err)
 			return
 		}
-		name = pin.Name + "-run-" + hex.EncodeToString(suffix)
+		name = strings.ReplaceAll(pin.Name, "/", "-") + "-run-" + hex.EncodeToString(suffix)
 	}
 	branch, err := r.services.Restore.CreateBranchFromPin(projectID, pin.BranchID, name, pin.LSN)
 	if err != nil {

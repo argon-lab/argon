@@ -1,6 +1,7 @@
 package wal
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -26,6 +27,15 @@ func TestCreateProjectRejectsSlashInName(t *testing.T) {
 		}
 		if err.Error() != "project name must not contain '/'" {
 			t.Errorf("CreateProject(%q) message = %q", name, err.Error())
+		}
+	}
+}
+
+func TestBeginImportRejectsInvalidNamesBeforeTouchingTheDatabase(t *testing.T) {
+	s := &ProjectService{}
+	for name, want := range map[string]error{"a/b": wal.ErrProjectNameSlash, "/": wal.ErrProjectNameSlash, " ": wal.ErrProjectNameEmpty, "": wal.ErrProjectNameEmpty} {
+		if _, err := s.BeginImport(context.Background(), name); !errors.Is(err, want) {
+			t.Errorf("BeginImport(%q) err = %v, want %v", name, err, want)
 		}
 	}
 }
