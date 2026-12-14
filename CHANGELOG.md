@@ -13,6 +13,32 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- The REST time-travel info endpoint now returns snake_case keys, including
+  `earliest_lsn`, `latest_lsn` and `entry_count`. The console uses these
+  keys. The PascalCase keys are deprecated but remain available.
+  ([#282](https://github.com/argon-lab/argon/issues/282))
+
+- `examples/mongoose-branch/demo.mjs` writes through Mongoose in a checked-out
+  branch, reviews its document diff, and verifies the merge on `main`.
+  ([#77](https://github.com/argon-lab/argon/issues/77))
+- `examples/sandbox-ttl/demo.sh` creates a TTL sandbox, reviews one captured
+  write, and verifies that discarding it leaves `main` unchanged.
+  ([#77](https://github.com/argon-lab/argon/issues/77))
+
+- `argon_undo` takes an optional `merge_plan_id` to revert exactly the
+  changes an applied merge made, as REST and `argon undo --merge` already
+  could; `from_lsn` is then not required. It cannot be combined with
+  `from_lsn`, `to_lsn` or `actor`, and `dry_run` still previews.
+  `argon_undo` now refuses wrongly typed arguments (and fractional LSNs)
+  instead of reading them as absent; a JSON `null` counts as not given.
+  ([#253](https://github.com/argon-lab/argon/issues/253))
+- The MCP server has an `argon_time_travel_query` tool (read-only) that reads
+  a collection as it was at an earlier LSN, as
+  `GET .../branches/:branch/time-travel/query` does, so an agent can ask what
+  a document looked like before its change without leaving MCP. Documents come
+  back as relaxed Extended JSON with their keys sorted. Like `argon_diff`, it
+  refuses to read a branch whose capture is incomplete.
+  ([#254](https://github.com/argon-lab/argon/issues/254))
 - The MCP server has an `argon_project_list` tool (read-only) that returns the
   projects, as `GET /api/v1/projects` does, so an agent that was not told a
   project name can find it.
@@ -27,6 +53,15 @@ entry — a synchronization barrier, not in-proxy capture).
   ([#196](https://github.com/argon-lab/argon/issues/196))
 
 ### Changed
+
+- `argon time-travel query` defaults to the branch head unless `--lsn` is
+  given. With a collection, it supports `--limit` (default 50) and `--skip`
+  and reports the total before pagination.
+  ([#290](https://github.com/argon-lab/argon/issues/290))
+- `argon sandbox sweep -o json` returns empty arrays instead of `null` for
+  `reaped` and `skipped`. Each skipped sandbox now has separate `branch` and
+  `reason` fields instead of a single string. Table output is unchanged.
+  ([#275](https://github.com/argon-lab/argon/issues/275))
 
 - `argon sandbox extend -p P -b S --ttl 2h` sets a sandbox's expiry to now
   plus the TTL, as REST and `argon_sandbox_extend` already could. It refuses
@@ -43,6 +78,29 @@ entry — a synchronization barrier, not in-proxy capture).
   Text output uses the command's output writer and points to `import cleanup`
   for unfinished imports, after stopping the original importer.
   ([#242](https://github.com/argon-lab/argon/issues/242))
+
+### Fixed
+
+- `argon time-travel query -c COLLECTION` prints one JSON document per line
+  in storage-key order instead of listing internal keys. `-o json` is unchanged.
+  ([#277](https://github.com/argon-lab/argon/issues/277))
+- CLI errors for something that is not there read as one sentence:
+  `merge plan 000000000000000000000000 not found` instead of
+  `merge plan not found: mongo: no documents in result`, and
+  `branch "nosuch" not found` instead of
+  `branch "nosuch" not found: branch not found`. The same holds for
+  projects and for the branch lookups in merge, pin and snapshot.
+  `errors.Is` still matches the original error.
+  ([#288](https://github.com/argon-lab/argon/issues/288))
+- `GET /api/v1/status/ingesters` leaves out `last_captured_at`,
+  `last_event_at` and `waiting_since` until they have a value, instead of
+  reporting `0001-01-01T00:00:00Z`, and writes every timestamp in UTC.
+  ([#286](https://github.com/argon-lab/argon/issues/286))
+- `argon source status -o json` leaves out `last_captured_at` and
+  `last_event_at` until they have a value, instead of reporting
+  `0001-01-01T00:00:00Z`, the same fix
+  [#286](https://github.com/argon-lab/argon/issues/286) made for
+  `GET /api/v1/status/ingesters`.
 
 ## [2.13.3] - 2026-12-02
 

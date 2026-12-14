@@ -432,7 +432,7 @@ func init() {
 	importPreviewCmd.Flags().StringP("uri", "u", "", "Source connection URI (default $ARGON_SOURCE_URI); never stored")
 	importPreviewCmd.Flags().StringP("database", "d", "", "Database name to preview (required)")
 	importPreviewCmd.Flags().Bool("online", false, "Preview the collections an online import would copy")
-	importPreviewCmd.Flags().StringP("output", "o", "table", "Output format: table, json")
+	importPreviewCmd.Flags().StringP("output", "o", "table", "Output format: table or json")
 	_ = importPreviewCmd.MarkFlagRequired("database")
 
 	// Database import command flags
@@ -447,17 +447,17 @@ func init() {
 	importDatabaseCmd.Flags().Bool("enable-source-images", false, "Experimental (requires ARGON_EXPERIMENTAL_SOURCE=1). With --online, turn on changeStreamPreAndPostImages for the SOURCE collections (requires replSetGetConfig, or a verified MongoDB Atlas connection)")
 	importDatabaseCmd.Flags().BoolP("yes", "y", false, "Skip the confirmation prompt (required when stdin is not a terminal)")
 	importDatabaseCmd.Flags().Int("batch-size", 1000, "Number of documents to process in each batch")
-	importDatabaseCmd.Flags().StringP("output", "o", "table", "Output format: table, json")
+	importDatabaseCmd.Flags().StringP("output", "o", "table", "Output format: table or json")
 	_ = importDatabaseCmd.MarkFlagRequired("database")
 	_ = importDatabaseCmd.MarkFlagRequired("project")
 
 	// Status command flags
 	importStatusCmd.Flags().StringP("project", "p", "", "Project name to check status (required)")
-	importStatusCmd.Flags().StringP("output", "o", "table", "Output format: table, json")
+	importStatusCmd.Flags().StringP("output", "o", "table", "Output format: table or json")
 	_ = importStatusCmd.MarkFlagRequired("project")
 	importCleanupCmd.Flags().StringP("project", "p", "", "Unfinished import project name")
 	importCleanupCmd.Flags().Bool("yes", false, "Confirm the original importer is stopped and remove its unfinished data")
-	importCleanupCmd.Flags().StringP("output", "o", "table", "Output format: table, json")
+	importCleanupCmd.Flags().StringP("output", "o", "table", "Output format: table or json")
 	_ = importCleanupCmd.MarkFlagRequired("project")
 }
 

@@ -217,7 +217,16 @@ guaranteed, what it costs the source and what stops it.
 
 ```
 argon time-travel info  -p P -b B
-argon time-travel query -p P -b B --lsn N [-c collection]
+argon time-travel query -p P -b B [--lsn N] [-c collection [--limit N] [--skip N]]
+    Omit --lsn to query the current branch head; --lsn 0 still selects LSN zero.
+    Without -c, list document counts by collection. With -c, print one JSON
+    document per line in storage-key order, after skipping --skip documents
+    (default 0). Return up to --limit documents (default 50, maximum 500).
+    As with REST, negative skips are treated as zero, and a limit outside
+    1–500 is treated as 500. Both flags apply only with -c.
+    The default output prints the LSN and, with -c, the total to stderr to
+    keep stdout pipeable. Use -o json for one object with the LSN and query
+    results; with -c, total counts all matching documents before pagination.
 
 argon undo -p P -b B --from-lsn N [--to-lsn M] [--actor A] [--dry-run]
     Revert a range by restoring pre-images — append-only, never rewrites
@@ -418,7 +427,7 @@ argon gc -p P [--retention 168h] [--dry-run]
 argon mcp [--read-only] [--disable-tools a,b] [--http addr [--allow-origin o]]
                                     MCP server over stdio, or Streamable HTTP at
                                     http://addr/mcp with ARGON_MCP_TOKEN as bearer
-                                    token (15 tools); withhold tools
+                                    token (16 tools); withhold tools
                                     such as argon_merge_apply to keep them manual.
                                     Starts without a database and connects in the
                                     background (releases after 2.3.1)
@@ -434,10 +443,17 @@ argon doctor --output json          # actual temporary write/capture probe
 argon status --output json          # read-only checks, last reported capture status
 argon projects list --output json   # {"projects": [...]}
 argon branches list -p P --output json
+argon sandbox sweep -p P --output json
 argon merge preview -p P -b B --output json  # {"plan": {"id": ...}}
 argon gc -p P --dry-run --output json             # {"dry_run": ..., "branches": [...], "entries_removed": ...}
 argon restore preview -p P -b B --lsn N --output json  # {"branch": ..., "target_lsn": ...}
 ```
+
+`sandbox sweep --output json` returns two arrays. `reaped` lists the names of
+discarded sandboxes. Each entry in `skipped` gives the branch and the reason
+it could not be discarded, for example
+`{"branch":"sb1","reason":"cannot delete branch with active children"}`.
+If nothing expired, the result is `{"reaped":[],"skipped":[]}`.
 
 Doctor/status return nonzero when readiness fails. They apply the same
 health checks to followed projects as `source status`. For ordinary

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"sync"
@@ -254,6 +255,8 @@ func (r *Router) stopIngester(branchID string) error {
 // server cannot fulfil as asked, and anything else is a server error.
 func sandboxCreateStatus(err error) int {
 	switch {
+	case errors.Is(err, walcli.ErrBranchNameEmpty):
+		return http.StatusBadRequest
 	case errors.Is(err, walcli.ErrBranchExists):
 		return http.StatusConflict
 	case errors.Is(err, walcli.ErrCredentialUnavailable):
@@ -301,12 +304,16 @@ func (r *Router) createProject(c *gin.Context) {
 		Name string `json:"name" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		abortErr(c, http.StatusBadRequest, err)
+		abortBindErr(c, err, &body)
 		return
 	}
 	project, err := r.services.Projects.CreateProject(body.Name)
 	if err != nil {
-		abortErr(c, http.StatusConflict, err)
+		status := http.StatusConflict
+		if errors.Is(err, walcli.ErrProjectNameEmpty) {
+			status = http.StatusBadRequest
+		}
+		abortErr(c, status, err)
 		return
 	}
 	c.JSON(http.StatusCreated, project)
@@ -337,7 +344,7 @@ func (r *Router) createBranch(c *gin.Context) {
 		From string `json:"from"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		abortErr(c, http.StatusBadRequest, err)
+		abortBindErr(c, err, &body)
 		return
 	}
 	if body.From == "" {
@@ -357,7 +364,11 @@ func (r *Router) createBranch(c *gin.Context) {
 	}
 	branch, err := r.services.Branches.CreateBranch(projectID, body.Name, parent.ID)
 	if err != nil {
-		abortErr(c, http.StatusConflict, err)
+		status := http.StatusConflict
+		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+			status = http.StatusBadRequest
+		}
+		abortErr(c, status, err)
 		return
 	}
 	c.JSON(http.StatusCreated, branch)
@@ -418,7 +429,7 @@ func (r *Router) checkoutBranch(c *gin.Context) {
 		Actor string `json:"actor"`
 	}
 	if err := c.ShouldBindJSON(&capture); err != nil && err.Error() != "EOF" {
-		abortErr(c, http.StatusBadRequest, err)
+		abortBindErr(c, err, &capture)
 		return
 	}
 	if err := r.startIngester(branchID, capture.Actor); err != nil {
@@ -450,6 +461,20 @@ func (r *Router) releaseBranch(c *gin.Context) {
 
 // --- sandboxes ---
 
+func parseOptionalTTLMinutes(v *float64) (time.Duration, error) {
+	if v == nil {
+		return 0, nil
+	}
+	if math.IsNaN(*v) || math.IsInf(*v, 0) || *v <= 0 {
+		return 0, fmt.Errorf("ttl_minutes must be positive")
+	}
+	ttl := time.Duration(*v * float64(time.Minute))
+	if ttl <= 0 {
+		return 0, fmt.Errorf("ttl_minutes must be positive")
+	}
+	return ttl, nil
+}
+
 func (r *Router) createSandbox(c *gin.Context) {
 	projectID, _, ok := r.resolve(c)
 	if !ok {
@@ -458,11 +483,16 @@ func (r *Router) createSandbox(c *gin.Context) {
 	var body struct {
 		From       string          `json:"from"`
 		Name       string          `json:"name"`
-		TTLMinutes float64         `json:"ttl_minutes"`
+		TTLMinutes *float64        `json:"ttl_minutes"`
 		Actor      string          `json:"actor"`
 		Credential json.RawMessage `json:"credential"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil && err.Error() != "EOF" {
+		abortBindErr(c, err, &body)
+		return
+	}
+	ttl, err := parseOptionalTTLMinutes(body.TTLMinutes)
+	if err != nil {
 		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
@@ -490,7 +520,6 @@ func (r *Router) createSandbox(c *gin.Context) {
 		abortErr(c, http.StatusServiceUnavailable, err)
 		return
 	}
-	ttl := time.Duration(body.TTLMinutes * float64(time.Minute))
 	info, uri, err := r.services.CreateSandbox(c.Request.Context(), projectID, parent.ID, body.Name, ttl, credential)
 	if err != nil {
 		abortErr(c, sandboxCreateStatus(err), err)
@@ -541,7 +570,7 @@ func (r *Router) createPin(c *gin.Context) {
 		Note   string `json:"note"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		abortErr(c, http.StatusBadRequest, err)
+		abortBindErr(c, err, &body)
 		return
 	}
 	branchName := body.Branch
@@ -586,7 +615,7 @@ func (r *Router) branchFromPin(c *gin.Context) {
 		Name string `json:"name" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		abortErr(c, http.StatusBadRequest, err)
+		abortBindErr(c, err, &body)
 		return
 	}
 	pin, err := r.services.Pins.Get(projectID, c.Param("name"))
@@ -596,7 +625,11 @@ func (r *Router) branchFromPin(c *gin.Context) {
 	}
 	branch, err := r.services.Restore.CreateBranchFromPin(projectID, pin.BranchID, body.Name, pin.LSN)
 	if err != nil {
-		abortErr(c, http.StatusConflict, err)
+		status := http.StatusConflict
+		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+			status = http.StatusBadRequest
+		}
+		abortErr(c, status, err)
 		return
 	}
 	c.JSON(http.StatusCreated, branch)
@@ -608,11 +641,16 @@ func (r *Router) sandboxFromPin(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Name       string  `json:"name"`
-		TTLMinutes float64 `json:"ttl_minutes"`
-		Actor      string  `json:"actor"`
+		Name       string   `json:"name"`
+		TTLMinutes *float64 `json:"ttl_minutes"`
+		Actor      string   `json:"actor"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil && err.Error() != "EOF" {
+		abortBindErr(c, err, &body)
+		return
+	}
+	ttl, err := parseOptionalTTLMinutes(body.TTLMinutes)
+	if err != nil {
 		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
@@ -632,10 +670,13 @@ func (r *Router) sandboxFromPin(c *gin.Context) {
 	}
 	branch, err := r.services.Restore.CreateBranchFromPin(projectID, pin.BranchID, name, pin.LSN)
 	if err != nil {
-		abortErr(c, http.StatusConflict, err)
+		status := http.StatusConflict
+		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+			status = http.StatusBadRequest
+		}
+		abortErr(c, status, err)
 		return
 	}
-	ttl := time.Duration(body.TTLMinutes * float64(time.Minute))
 	info, err := r.services.Sandbox.Adopt(c.Request.Context(), branch.ID, ttl)
 	if err != nil {
 		abortErr(c, http.StatusInternalServerError, err)
@@ -698,7 +739,7 @@ func (r *Router) mergeApply(c *gin.Context) {
 		Strategy string `json:"strategy"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil && err.Error() != "EOF" {
-		abortErr(c, http.StatusBadRequest, err)
+		abortBindErr(c, err, &body)
 		return
 	}
 	if err := walcli.ValidateMergeStrategy(body.Strategy); err != nil {
@@ -744,7 +785,7 @@ func (r *Router) undoRange(c *gin.Context) {
 		MergePlanID string `json:"merge_plan_id"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
-		abortErr(c, http.StatusBadRequest, err)
+		abortBindErr(c, err, &body)
 		return
 	}
 	var plan *walcli.UndoPlan
@@ -805,7 +846,23 @@ func (r *Router) timeTravelInfo(c *gin.Context) {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, info)
+	// Keep the original Go field names for clients that predate the snake_case keys.
+	c.JSON(http.StatusOK, gin.H{
+		"branch_id":     info.BranchID,
+		"branch_name":   info.BranchName,
+		"earliest_lsn":  info.EarliestLSN,
+		"latest_lsn":    info.LatestLSN,
+		"earliest_time": info.EarliestTime,
+		"latest_time":   info.LatestTime,
+		"entry_count":   info.EntryCount,
+		"BranchID":      info.BranchID,
+		"BranchName":    info.BranchName,
+		"EarliestLSN":   info.EarliestLSN,
+		"LatestLSN":     info.LatestLSN,
+		"EarliestTime":  info.EarliestTime,
+		"LatestTime":    info.LatestTime,
+		"EntryCount":    info.EntryCount,
+	})
 }
 
 func (r *Router) listSnapshots(c *gin.Context) {

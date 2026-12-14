@@ -26,4 +26,8 @@ Reading order:
    [benchmark suite](https://github.com/argon-lab/benchmarks), nowhere
    else.
 
+For a Node.js driver example, see the [Mongoose branch and merge demo](../examples/mongoose-branch/demo.mjs).
+
 Contributing? Start with [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+For a CLI-only example, see the [TTL sandbox demo](../examples/sandbox-ttl/demo.sh).

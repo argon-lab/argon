@@ -55,8 +55,8 @@ argon doctor
 ```
 
 Use a current supported MongoDB patch release in production. Source builds use
-Go 1.26.11 or newer, as declared in `go.mod`. Use a patched toolchain: on the
-Go 1.27 line that means 1.27.4 or newer, which carry the same standard-library fixes.
+Go 1.26.12 or newer, as declared in `go.mod`. Use a patched toolchain: on the
+Go 1.27 line that means 1.27.5 or newer, which carry the same standard-library fixes.
 
 ## The flow
 
@@ -206,7 +206,7 @@ or [an OpenAI Agents SDK agent in a sandbox](examples/openai_agents_sandbox.py).
 ## For AI agents
 
 ```bash
-claude mcp add argon -- argon mcp        # 15 tools: sandbox, diff, merge, undo, pins
+claude mcp add argon -- argon mcp        # 16 tools: sandbox, diff, merge, undo, pins
 # Install the published Python SDK and LangGraph adapter.
 python3 -m pip install 'argon-agents[langgraph]==0.4.1'
 ```

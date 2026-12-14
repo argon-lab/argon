@@ -177,6 +177,7 @@ argon.exe
 *.out
 vendor/
 compat/mongoose/node_modules/
+examples/mongoose-branch/node_modules/
 api/api
 compat-verify
 

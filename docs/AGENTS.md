@@ -87,10 +87,22 @@ agent's output deterministic.
 claude mcp add argon -- argon mcp
 ```
 
-Fourteen tools: sandbox create/discard/keep/extend · branch list · connect ·
-diff · merge preview/apply · undo · snapshot create · pin create/list/
-sandbox. The server runs a capture ingester for every sandbox it hands
-out — no extra process.
+Sixteen tools: sandbox create/discard/keep/extend · project list · branch
+list · connect · diff · merge preview/apply · undo · snapshot create · pin
+create/list/sandbox · time_travel_query. The server runs a capture ingester
+for every sandbox it hands out — no extra process.
+
+`argon_time_travel_query` reads one collection as it was at an earlier `lsn`
+(default: the branch head), paged with `skip` and `limit`. Like `argon_diff`,
+it refuses to read a branch whose capture is incomplete. Documents come back
+as relaxed Extended JSON with their keys in sorted order at every level, so
+the same read gives the same bytes.
+
+`argon_undo` reverts an LSN range (`from_lsn`, optional `to_lsn` and `actor`)
+or, with `merge_plan_id` (the plan ID `argon_merge_preview` returns and
+`argon_merge_apply` takes), exactly the changes that merge made on the branch
+it was applied to; pass that branch as `branch`. `merge_plan_id` cannot be
+combined with `from_lsn`, `to_lsn` or `actor`; `dry_run` previews either form.
 
 The server starts without a database (releases after 2.3.1; up to 2.3.1 it
 exits at startup when MongoDB is unreachable). The handshake and `tools/list`
@@ -109,7 +121,8 @@ could by then be outside MongoDB's snapshot history, and that `diff` reported
 the history as incomplete.
 
 Every tool declares how it behaves (MCP tool annotations): `argon_branch_list`,
-`argon_diff`, `argon_pin_list` and `argon_project_list` are read-only; `argon_merge_apply`,
+`argon_diff`, `argon_pin_list`, `argon_project_list` and
+`argon_time_travel_query` are read-only; `argon_merge_apply`,
 `argon_undo` and `argon_sandbox_discard` are marked destructive, so clients
 that ask before destructive calls will ask before those.
 
@@ -123,7 +136,7 @@ argon merge apply <plan-id>          # after you have read the plan
 ```
 
 `--disable-tools` takes a comma-separated list. `argon mcp --read-only`
-offers only the four read-only tools. A withheld tool is neither listed nor
+offers only the five read-only tools. A withheld tool is neither listed nor
 callable.
 
 ### Client config files
@@ -347,6 +360,11 @@ POST   /api/v1/projects/:p/pins/:name/sandboxes        {name?, ttl_minutes?, act
 GET    /api/v1/meta
 GET    /api/v1/status/ingesters
 ```
+
+`GET /api/v1/projects/:p/branches/:b/time-travel` returns `branch_id`,
+`branch_name`, `earliest_lsn`, `latest_lsn`, `earliest_time`, `latest_time`
+and `entry_count`. The PascalCase keys are deprecated but still return the
+same values for existing clients.
 
 Sandbox-creating endpoints start a supervised ingester. Errors return
 `{"error": "..."}` with a meaningful status. Listing sandboxes omits

@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
-	"strconv"
+	"maps"
+	"slices"
 
 	"github.com/spf13/cobra"
 )
@@ -35,7 +37,7 @@ var timeTravelInfoCmd = &cobra.Command{
 		}
 		branch, err := services.Branches.GetBranch(projectID, branchName)
 		if err != nil {
-			return fmt.Errorf("branch not found: %w", err)
+			return notFound(err, "branch %q", branchName)
 		}
 
 		if err := services.SyncBranch(cmd.Context(), branch.ID); err != nil {
@@ -78,20 +80,13 @@ var timeTravelQueryCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		projectName, _ := cmd.Flags().GetString("project")
 		branchName, _ := cmd.Flags().GetString("branch")
-		lsnStr, _ := cmd.Flags().GetString("lsn")
+		lsn, _ := cmd.Flags().GetInt64("lsn")
+		limit, _ := cmd.Flags().GetInt("limit")
+		skip, _ := cmd.Flags().GetInt("skip")
 		collection, _ := cmd.Flags().GetString("collection")
 
 		if projectName == "" || branchName == "" {
 			return fmt.Errorf("--project and --branch are required")
-		}
-
-		if lsnStr == "" {
-			return fmt.Errorf("--lsn is required for historical queries")
-		}
-
-		lsn, err := strconv.ParseInt(lsnStr, 10, 64)
-		if err != nil {
-			return fmt.Errorf("invalid LSN: %w", err)
 		}
 
 		services, err := newCommandServices(cmd)
@@ -105,7 +100,7 @@ var timeTravelQueryCmd = &cobra.Command{
 		}
 		branch, err := services.Branches.GetBranch(projectID, branchName)
 		if err != nil {
-			return fmt.Errorf("branch not found: %w", err)
+			return notFound(err, "branch %q", branchName)
 		}
 
 		if err := services.SyncBranch(cmd.Context(), branch.ID); err != nil {
@@ -115,17 +110,39 @@ var timeTravelQueryCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if !cmd.Flags().Changed("lsn") {
+			lsn = branch.HeadLSN
+		}
 		if collection != "" {
 			state, err := services.TimeTravel.MaterializeAtLSN(branch, collection, lsn)
 			if err != nil {
 				return err
 			}
-			if jsonOutput(cmd) {
-				return writeJSON(cmd, map[string]any{"lsn": lsn, "collection": collection, "documents": state})
+			// Match the REST endpoint's pagination bounds and storage-key order.
+			if limit < 1 || limit > 500 {
+				limit = 500
 			}
-			fmt.Printf("Collection %s at LSN %d: %d documents\n", collection, lsn, len(state))
-			for id := range state {
-				fmt.Println(id)
+			total := len(state)
+			skip = min(max(skip, 0), total)
+			ids := slices.Sorted(maps.Keys(state))
+			page := ids[skip : skip+min(limit, total-skip)]
+
+			if jsonOutput(cmd) {
+				documents := make(map[string]any, len(page))
+				for _, id := range page {
+					documents[id] = state[id]
+				}
+				return writeJSON(cmd, map[string]any{"lsn": lsn, "collection": collection, "total": total, "documents": documents})
+			}
+			// Keep stdout usable as a stream of JSON documents.
+			if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "LSN %d: showing %d of %d documents\n", lsn, len(page), total); err != nil {
+				return err
+			}
+			enc := json.NewEncoder(cmd.OutOrStdout())
+			for _, id := range page {
+				if err := enc.Encode(state[id]); err != nil {
+					return err
+				}
 			}
 		} else {
 			// Through the time-travel service, like the single-collection
@@ -137,8 +154,13 @@ var timeTravelQueryCmd = &cobra.Command{
 			if jsonOutput(cmd) {
 				return writeJSON(cmd, map[string]any{"lsn": lsn, "collections": state})
 			}
+			if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "LSN %d\n", lsn); err != nil {
+				return err
+			}
 			for name, documents := range state {
-				fmt.Printf("%s: %d documents\n", name, len(documents))
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s: %d documents\n", name, len(documents)); err != nil {
+					return err
+				}
 			}
 		}
 
@@ -149,15 +171,16 @@ var timeTravelQueryCmd = &cobra.Command{
 func init() {
 	// Add flags
 	timeTravelInfoCmd.Flags().StringP("project", "p", "", "Project name (required)")
-	timeTravelInfoCmd.Flags().StringP("branch", "b", "main", "Branch name (default: main)")
+	timeTravelInfoCmd.Flags().StringP("branch", "b", "main", "Branch name")
 	_ = timeTravelInfoCmd.MarkFlagRequired("project")
 
 	timeTravelQueryCmd.Flags().StringP("project", "p", "", "Project name (required)")
-	timeTravelQueryCmd.Flags().StringP("branch", "b", "main", "Branch name (default: main)")
-	timeTravelQueryCmd.Flags().String("lsn", "", "LSN to query (required)")
+	timeTravelQueryCmd.Flags().StringP("branch", "b", "main", "Branch name")
+	timeTravelQueryCmd.Flags().Int64("lsn", 0, "LSN to query (defaults to branch head if omitted)")
+	timeTravelQueryCmd.Flags().Int("limit", 50, "Maximum documents to return with --collection (up to 500)")
+	timeTravelQueryCmd.Flags().Int("skip", 0, "Documents to skip with --collection")
 	timeTravelQueryCmd.Flags().StringP("collection", "c", "", "Collection name")
 	_ = timeTravelQueryCmd.MarkFlagRequired("project")
-	_ = timeTravelQueryCmd.MarkFlagRequired("lsn")
 
 	// Add subcommands
 	timeTravelCmd.AddCommand(timeTravelInfoCmd)

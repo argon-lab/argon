@@ -97,7 +97,7 @@ func (s *Service) Create(projectID, branchID, name string, lsn int64, note strin
 	}
 	branch, err := s.branches.GetBranchByID(branchID)
 	if err != nil {
-		return nil, fmt.Errorf("branch not found: %w", err)
+		return nil, wal.WrapNotFound("branch "+branchID, err)
 	}
 	if branch.ProjectID != projectID {
 		return nil, fmt.Errorf("branch %s does not belong to project %s", branchID, projectID)
