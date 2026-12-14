@@ -208,7 +208,7 @@ or [an OpenAI Agents SDK agent in a sandbox](examples/openai_agents_sandbox.py).
 ```bash
 claude mcp add argon -- argon mcp        # 16 tools: sandbox, diff, merge, undo, pins
 # Install the published Python SDK and LangGraph adapter.
-python3 -m pip install 'argon-agents[langgraph]==0.4.1'
+python3 -m pip install 'argon-agents[langgraph]==0.5.0'
 ```
 
 Start `argon console --no-browser` in another terminal, then:
