@@ -25,6 +25,7 @@ var toolHandlers = map[string]toolHandler{
 	"argon_sandbox_extend":    toolSandboxExtend,
 	"argon_project_list":      toolProjectList,
 	"argon_time_travel_query": toolTimeTravelQuery,
+	"argon_history":           toolHistory,
 	"argon_branch_list":       toolBranchList,
 	"argon_connect":           toolConnect,
 	"argon_diff":              toolDiff,
@@ -50,6 +51,7 @@ type traits struct {
 var toolTraits = map[string]traits{
 	"argon_project_list":      {title: "List projects", readOnly: true, idempotent: true},
 	"argon_time_travel_query": {title: "Read a collection as it was at an earlier LSN", readOnly: true, idempotent: true},
+	"argon_history":           {title: "List a branch's recent history entries", readOnly: true, idempotent: true},
 	"argon_branch_list":       {title: "List branches", readOnly: true, idempotent: true},
 	"argon_diff":              {title: "Diff a branch against its parent", readOnly: true, idempotent: true},
 	"argon_pin_list":          {title: "List dataset pins", readOnly: true, idempotent: true},
@@ -177,6 +179,20 @@ func toolDescriptors() []map[string]interface{} {
 			}),
 		},
 		{
+			"name": "argon_history",
+			"description": "List a branch's recent history entries, newest first, as GET /api/v1/projects/:project/branches/:branch/entries does: " +
+				"each entry includes, among other fields, lsn, actor, collection, operation, document_id and timestamp. Use it to find the LSNs argon_undo needs.",
+			"inputSchema": schema([]string{"project", "branch"}, map[string]interface{}{
+				"project":    str("Project name"),
+				"branch":     str("Branch name"),
+				"limit":      num("Most entries to return (default 50; larger values are capped at 500)"),
+				"from_lsn":   num("Only entries at or after this LSN"),
+				"to_lsn":     num("Only entries at or before this LSN"),
+				"actor":      str("Only entries written by this actor"),
+				"collection": str("Only entries for this collection"),
+			}),
+		},
+		{
 			"name":        "argon_branch_list",
 			"description": "List a project's branches with their heads, checkout state and TTLs.",
 			"inputSchema": schema([]string{"project"}, map[string]interface{}{
@@ -220,7 +236,7 @@ func toolDescriptors() []map[string]interface{} {
 		{
 			"name": "argon_undo",
 			"description": "Revert a range of a branch's history: every touched document returns to its state " +
-				"before the range. Optionally restricted to one actor's writes. Or pass merge_plan_id " +
+				"before the range. Optionally restricted to one actor's writes. Get LSNs from argon_history. Or pass merge_plan_id " +
 				"(the plan ID from argon_merge_preview, as passed to argon_merge_apply) to revert exactly the changes " +
 				"that merge made on the branch it was applied to. " +
 				"Use dry_run to preview.",
@@ -532,6 +548,60 @@ func sortedExtJSON(doc interface{}) (json.RawMessage, error) {
 		return nil, err
 	}
 	return json.Marshal(v)
+}
+
+// toolHistory lists a branch's history entries through the service behind
+// GET .../entries, so both surfaces return the same rows.
+func toolHistory(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {
+	for _, key := range []string{"project", "branch", "actor", "collection"} {
+		if v, present := args[key]; present && v != nil {
+			if _, ok := v.(string); !ok {
+				return "", fmt.Errorf("%s must be a string", key)
+			}
+		}
+	}
+	q := walcli.HistoryQuery{Actor: argString(args, "actor"), Collection: argString(args, "collection")}
+	var err error
+	if q.FromLSN, err = optionalInt(args, "from_lsn", 0); err != nil {
+		return "", err
+	}
+	if q.ToLSN, err = optionalInt(args, "to_lsn", 0); err != nil {
+		return "", err
+	}
+	if q.Limit, err = optionalInt(args, "limit", 50); err != nil {
+		return "", err
+	}
+	if q.Limit < 1 {
+		return "", fmt.Errorf("limit must be at least 1")
+	}
+	if q.FromLSN < 0 || q.ToLSN < 0 {
+		return "", fmt.Errorf("from_lsn and to_lsn must not be negative")
+	}
+	if q.FromLSN > 0 && q.ToLSN > 0 && q.FromLSN > q.ToLSN {
+		return "", fmt.Errorf("from_lsn must not be greater than to_lsn")
+	}
+	_, branchID, err := s.resolveBranchID(argString(args, "project"), argString(args, "branch"))
+	if err != nil {
+		return "", err
+	}
+	// The same capture barrier argon_diff uses, so a live sandbox's recent
+	// writes are listed.
+	if err := s.services.SyncBranch(ctx, branchID); err != nil {
+		return "", err
+	}
+	q.BranchID = branchID
+	entries, hasMore, err := s.services.ListHistory(q)
+	if err != nil {
+		return "", err
+	}
+	if entries == nil {
+		entries = []*wal.Entry{}
+	}
+	out, err := json.Marshal(map[string]interface{}{"entries": entries, "has_more": hasMore})
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
 }
 
 func toolBranchList(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {

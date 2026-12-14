@@ -13,6 +13,13 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- The MCP server has an `argon_history` tool (read-only) that lists a branch's
+  recent history entries, newest first (LSN, actor, collection, operation,
+  document ID, timestamp), with `limit` (default 50, at most 500) and the
+  `from_lsn`, `to_lsn`, `actor` and `collection` filters of
+  `GET .../branches/:branch/entries`, which it shares its query with. It is
+  where an agent finds the `from_lsn` `argon_undo` requires.
+  ([#252](https://github.com/argon-lab/argon/issues/252))
 - The console's branch page now lists the branch's snapshots (LSN, collection,
   document count, size and creation time, newest first) and refreshes the list
   after you create one.
