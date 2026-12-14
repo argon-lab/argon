@@ -133,9 +133,10 @@ read a config file instead. Each snippet starts `argon mcp` and sets
 `MONGODB_URI`. Replace the `mongodb://localhost:27017/?replicaSet=rs0` value
 with the URI of your MongoDB replica set; that localhost URI is only a local
 default. A URI for an authenticated deployment can contain credentials. Do
-not commit that value in a project file (`.codex/config.toml`). Put it in a
-user-level file instead: `~/.codex/config.toml` or the Claude Desktop
-config. Install Argon first
+not commit that value in a project file (`.codex/config.toml`,
+`.cursor/mcp.json` or `.mcp.json`). Put it in a user-level file instead:
+`~/.codex/config.toml`, `~/.cursor/mcp.json`, `~/.copilot/mcp-config.json` or
+the Claude Desktop config. Install Argon first
 (`brew install argon-lab/tap/argonctl` or
 `npm install -g argonctl --allow-scripts=argonctl`) so `argon` is on the
 `PATH`. A GUI client may not inherit a shell `PATH`; if it cannot start the
@@ -192,7 +193,7 @@ The same `args` forms as above work here, for example
 #### Cursor
 
 Project: `.cursor/mcp.json` in the repository root. User-wide:
-`~/.cursor/mcp.json`. Settings → Tools & MCP opens the same file.
+`~/.cursor/mcp.json`.
 
 ```json
 {
@@ -218,8 +219,9 @@ work here, for example `"args": ["mcp", "--read-only"]`.
 VS Code reads a portable `mcpServers` file. For a personal setup use
 `~/.copilot/mcp-config.json` (or `$COPILOT_HOME/mcp-config.json` when that
 variable is set). To share the server with a team, put `.mcp.json` at the
-workspace root instead. Restart VS Code after saving; the server then appears
-in the MCP server list.
+workspace root instead. VS Code picks the file up without a restart: the
+server appears under MCP Servers in the Extensions view (and on the
+Customizations page), and Configure Tools in Chat lists its tools.
 
 ```json
 {
