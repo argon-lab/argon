@@ -49,7 +49,12 @@ func TTLFromMinutes(minutes float64) (time.Duration, error) {
 	if minutes > maxTTLMinutes {
 		return 0, ErrTTLTooLarge
 	}
-	return time.Duration(minutes * float64(time.Minute)), nil
+	ttl := time.Duration(minutes * float64(time.Minute))
+	if ttl <= 0 {
+		// A tiny positive value (e.g. 1e-12) rounds to zero nanoseconds.
+		return 0, fmt.Errorf("ttl_minutes must be positive")
+	}
+	return ttl, nil
 }
 
 // Service creates and reaps sandbox branches.

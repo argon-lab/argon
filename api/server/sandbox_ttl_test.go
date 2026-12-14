@@ -20,7 +20,7 @@ func TestParseOptionalTTLMinutes(t *testing.T) {
 		t.Fatalf("15: got (%v, %v), want (15m, nil)", got, err)
 	}
 
-	for _, bad := range []float64{0, -5, math.NaN(), math.Inf(1), math.Inf(-1)} {
+	for _, bad := range []float64{0, -5, 1e-12, math.NaN(), math.Inf(1), math.Inf(-1)} {
 		v := bad
 		_, err := parseOptionalTTLMinutes(&v)
 		if err == nil || !strings.Contains(err.Error(), "ttl_minutes must be positive") {
