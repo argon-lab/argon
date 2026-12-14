@@ -59,7 +59,7 @@ var projectsListCmd = &cobra.Command{
 		}
 
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"projects": projects})
+			return writeJSON(cmd, map[string]any{"projects": nonNilSlice(projects)})
 		}
 		if len(projects) == 0 {
 			fmt.Println("No projects found.")

@@ -100,7 +100,7 @@ it again right after creating its collection.`,
 		}
 
 		if jsonOutput(cmd) {
-			if err := writeJSON(cmd, map[string]any{"branch_id": info.BranchID, "name": info.BranchName, "physical_db": info.PhysicalDB, "connection_string": uri, "expires_at": info.ExpiresAt, "fork_lsn": info.ForkLSN, "capture_managed": watch, "indexes": info.Indexes, "index_notes": info.IndexNotes}); err != nil {
+			if err := writeJSON(cmd, map[string]any{"branch_id": info.BranchID, "name": info.BranchName, "physical_db": info.PhysicalDB, "connection_string": uri, "expires_at": info.ExpiresAt, "fork_lsn": info.ForkLSN, "capture_managed": watch, "indexes": info.Indexes, "index_notes": nonNilSlice(info.IndexNotes)}); err != nil {
 				return err
 			}
 		} else {
@@ -154,7 +154,7 @@ var sandboxListCmd = &cobra.Command{
 			return err
 		}
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"sandboxes": sandboxes})
+			return writeJSON(cmd, map[string]any{"sandboxes": nonNilSlice(sandboxes)})
 		}
 		if len(sandboxes) == 0 {
 			fmt.Println("No sandboxes.")

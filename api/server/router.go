@@ -301,13 +301,20 @@ func (r *Router) resolve(c *gin.Context) (projectID, branchID string, ok bool) {
 
 // --- projects ---
 
+func nonNilSlice[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
 func (r *Router) listProjects(c *gin.Context) {
 	projects, err := r.services.Projects.ListProjects()
 	if err != nil {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"projects": projects})
+	c.JSON(http.StatusOK, gin.H{"projects": nonNilSlice(projects)})
 }
 
 func (r *Router) createProject(c *gin.Context) {
@@ -342,7 +349,7 @@ func (r *Router) listBranches(c *gin.Context) {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"branches": branches})
+	c.JSON(http.StatusOK, gin.H{"branches": nonNilSlice(branches)})
 }
 
 func (r *Router) createBranch(c *gin.Context) {
@@ -454,7 +461,7 @@ func (r *Router) checkoutBranch(c *gin.Context) {
 		"collections":       info.Collections,
 		"documents":         info.Documents,
 		"indexes":           info.Indexes,
-		"index_notes":       info.IndexNotes,
+		"index_notes":       nonNilSlice(info.IndexNotes),
 	})
 }
 
@@ -550,7 +557,7 @@ func (r *Router) createSandbox(c *gin.Context) {
 		"forked_from":       info.ForkedFrom,
 		"fork_lsn":          info.ForkLSN,
 		"indexes":           info.Indexes,
-		"index_notes":       info.IndexNotes,
+		"index_notes":       nonNilSlice(info.IndexNotes),
 	})
 }
 
@@ -566,7 +573,7 @@ func (r *Router) listPins(c *gin.Context) {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"pins": pins})
+	c.JSON(http.StatusOK, gin.H{"pins": nonNilSlice(pins)})
 }
 
 func (r *Router) createPin(c *gin.Context) {
@@ -708,7 +715,7 @@ func (r *Router) sandboxFromPin(c *gin.Context) {
 		"forked_from":       info.ForkedFrom,
 		"fork_lsn":          info.ForkLSN,
 		"indexes":           info.Indexes,
-		"index_notes":       info.IndexNotes,
+		"index_notes":       nonNilSlice(info.IndexNotes),
 		"pin":               pin.Name,
 	})
 }
@@ -890,7 +897,7 @@ func (r *Router) listSnapshots(c *gin.Context) {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"snapshots": snaps})
+	c.JSON(http.StatusOK, gin.H{"snapshots": nonNilSlice(snaps)})
 }
 
 func (r *Router) createSnapshot(c *gin.Context) {

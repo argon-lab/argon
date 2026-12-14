@@ -50,6 +50,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- REST API and CLI JSON responses now return `[]` instead of `null` for empty
+  lists (`entries`, `plans`, `snapshots`, `changes`, `conflicts`,
+  `index_notes`, `projects`, `branches`, and `pins`; plus `sandboxes` in CLI
+  `-o json` output).
+  ([#285](https://github.com/argon-lab/argon/issues/285))
 - `argon time-travel query` defaults to the branch head unless `--lsn` is
   given. With a collection, it supports `--limit` (default 50) and `--skip`
   and reports the total before pagination.
