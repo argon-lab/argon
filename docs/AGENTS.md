@@ -203,30 +203,6 @@ env = { "MONGODB_URI" = "mongodb://localhost:27017/?replicaSet=rs0" }
 The same `args` forms as above work here, for example
 `args = ["mcp", "--disable-tools", "argon_merge_apply"]`.
 
-#### Cursor
-
-Project: `.cursor/mcp.json` in the repository root. User-wide:
-`~/.cursor/mcp.json`.
-
-```json
-{
-  "mcpServers": {
-    "argon": {
-      "type": "stdio",
-      "command": "argon",
-      "args": ["mcp"],
-      "env": {
-        "MONGODB_URI": "mongodb://localhost:27017/?replicaSet=rs0"
-      }
-    }
-  }
-}
-```
-
-Cursor's field table lists `"type": "stdio"` as required for a stdio server,
-although its own examples leave the field out. The same `args` forms as above
-work here, for example `"args": ["mcp", "--read-only"]`.
-
 #### VS Code
 
 VS Code reads a portable `mcpServers` file. For a personal setup use
