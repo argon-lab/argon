@@ -96,6 +96,13 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- An expired sandbox that has a child branch is no longer kept forever. The
+  sweep releases its physical database and revokes its credential, keeps the
+  branch record and history its children read, and reports it as skipped with
+  the reason and the child names (`children` in the JSON output). A later sweep
+  does not release it again.
+  ([#274](https://github.com/argon-lab/argon/issues/274))
+
 - CLI diff, merge preview and undo previews, and the MCP diff and merge
   preview tools, show readable non-string document IDs instead of internal
   keys. JSON responses are unchanged. The MCP merge preview now also

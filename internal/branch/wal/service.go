@@ -34,6 +34,10 @@ type BranchService struct {
 
 var ErrBranchChanged = errors.New("branch changed concurrently; reload and retry")
 
+// ErrHasChildren reports that a branch cannot be deleted because other
+// branches were forked from it.
+var ErrHasChildren = errors.New("cannot delete branch with active children")
+
 // ErrBranchNotFound reports that no live branch has the ID or name asked for.
 var ErrBranchNotFound = wal.ErrBranchNotFound
 
@@ -573,6 +577,17 @@ func (s *BranchService) deleteBranch(branch *wal.Branch) error {
 // RequireDeletable performs the same main/child/pin checks as deletion,
 // before a caller discards a physical database or stops its capture worker.
 func (s *BranchService) RequireDeletable(branchID string) error {
+	return s.requireDeletable(branchID, false)
+}
+
+// RequireReclaimable is RequireDeletable without the child check, for a
+// branch whose database is released while its record stays for its children.
+// A pinned branch is still refused.
+func (s *BranchService) RequireReclaimable(branchID string) error {
+	return s.requireDeletable(branchID, true)
+}
+
+func (s *BranchService) requireDeletable(branchID string, allowChildren bool) error {
 	ctx := context.Background()
 	branch, err := s.GetBranchByID(branchID)
 	if err != nil {
@@ -584,8 +599,10 @@ func (s *BranchService) RequireDeletable(branchID string) error {
 		return errors.New("cannot delete main branch")
 	}
 
-	if err := s.requireNoChildren(ctx, branch); err != nil {
-		return err
+	if !allowChildren {
+		if err := s.requireNoChildren(ctx, branch); err != nil {
+			return err
+		}
 	}
 
 	if s.deleteGuard != nil {
@@ -607,7 +624,7 @@ func (s *BranchService) requireNoChildren(ctx context.Context, branch *wal.Branc
 		return err
 	}
 	if childCount > 0 {
-		return errors.New("cannot delete branch with active children")
+		return ErrHasChildren
 	}
 	return nil
 }
