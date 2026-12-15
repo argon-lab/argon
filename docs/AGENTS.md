@@ -139,16 +139,17 @@ argon merge apply <plan-id>          # after you have read the plan
 offers only the five read-only tools. A withheld tool is neither listed nor
 callable.
 
-### Claude Desktop and Codex
+### Client config files
 
 Claude Code is registered with `claude mcp add` as shown above. These clients
 read a config file instead. Each snippet starts `argon mcp` and sets
 `MONGODB_URI`. Replace the `mongodb://localhost:27017/?replicaSet=rs0` value
 with the URI of your MongoDB replica set; that localhost URI is only a local
 default. A URI for an authenticated deployment can contain credentials. Do
-not commit that value in a project file (`.codex/config.toml`). Put it in a
-user-level file instead: `~/.codex/config.toml` or the Claude Desktop
-config. Install Argon first
+not commit that value in a project file (`.codex/config.toml`,
+`.cursor/mcp.json` or `.mcp.json`). Put it in a user-level file instead:
+`~/.codex/config.toml`, `~/.cursor/mcp.json`, `~/.copilot/mcp-config.json` or
+the Claude Desktop config. Install Argon first
 (`brew install argon-lab/tap/argonctl` or
 `npm install -g argonctl --allow-scripts=argonctl`) so `argon` is on the
 `PATH`. A GUI client may not inherit a shell `PATH`; if it cannot start the
@@ -201,6 +202,37 @@ env = { "MONGODB_URI" = "mongodb://localhost:27017/?replicaSet=rs0" }
 
 The same `args` forms as above work here, for example
 `args = ["mcp", "--disable-tools", "argon_merge_apply"]`.
+
+#### VS Code
+
+VS Code reads a portable `mcpServers` file. For a personal setup use
+`~/.copilot/mcp-config.json` (or `$COPILOT_HOME/mcp-config.json` when that
+variable is set). To share the server with a team, put `.mcp.json` at the
+workspace root instead. VS Code picks the file up without a restart: the
+server appears under MCP Servers in the Extensions view (and on the
+Customizations page), and Configure Tools in Chat lists its tools.
+
+```json
+{
+  "mcpServers": {
+    "argon": {
+      "type": "stdio",
+      "command": "argon",
+      "args": ["mcp"],
+      "env": {
+        "MONGODB_URI": "mongodb://localhost:27017/?replicaSet=rs0"
+      }
+    }
+  }
+}
+```
+
+`.vscode/mcp.json` still works for an existing setup, but it is a different
+shape: the entries sit under a top-level `servers` object instead of
+`mcpServers`. VS Code calls that the older Local-harness format and says it
+will remove it in February 2027, so use one of the portable files above for a
+new setup. The same `args` forms as above work here too, for example
+`"args": ["mcp", "--disable-tools", "argon_merge_apply"]`.
 
 Online import, the `argon source` commands and CLI write-back are available
 by default. The experimental options `--auto-resync` and
