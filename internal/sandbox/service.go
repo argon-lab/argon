@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	branchwal "github.com/argon-lab/argon/v2/internal/branch/wal"
@@ -18,6 +19,43 @@ import (
 
 // DefaultTTL bounds sandboxes that don't specify one.
 const DefaultTTL = time.Hour
+
+// MaxTTL bounds a sandbox's lifetime, whether it is created, adopted from a
+// pin or extended, on every surface. A sandbox meant to live longer is kept.
+const MaxTTL = 365 * 24 * time.Hour
+
+// maxTTLMinutes is MaxTTL in the minutes REST and MCP requests carry.
+const maxTTLMinutes = 365 * 24 * 60
+
+// ErrTTLTooLarge is returned for a TTL beyond MaxTTL.
+var ErrTTLTooLarge = fmt.Errorf("ttl_minutes is too large: at most %d (a year); to keep a sandbox for good, use keep", maxTTLMinutes)
+
+// ValidateTTL refuses a TTL beyond MaxTTL.
+func ValidateTTL(ttl time.Duration) error {
+	if ttl > MaxTTL {
+		return ErrTTLTooLarge
+	}
+	return nil
+}
+
+// TTLFromMinutes converts a minutes count from a request into a TTL. It
+// refuses a value that is not a positive number, and one beyond MaxTTL,
+// before the conversion, because a float64 too large for time.Duration
+// wraps around into a wrong date.
+func TTLFromMinutes(minutes float64) (time.Duration, error) {
+	if math.IsNaN(minutes) || math.IsInf(minutes, 0) || minutes <= 0 {
+		return 0, fmt.Errorf("ttl_minutes must be positive")
+	}
+	if minutes > maxTTLMinutes {
+		return 0, ErrTTLTooLarge
+	}
+	ttl := time.Duration(minutes * float64(time.Minute))
+	if ttl <= 0 {
+		// A tiny positive value (e.g. 1e-12) rounds to zero nanoseconds.
+		return 0, fmt.Errorf("ttl_minutes must be positive")
+	}
+	return ttl, nil
+}
 
 // Service creates and reaps sandbox branches.
 type Service struct {
@@ -62,6 +100,9 @@ func (s *Service) CreateWithCredential(ctx context.Context, projectID, parentBra
 func (s *Service) create(ctx context.Context, projectID, parentBranchID, name string, ttl time.Duration, baseURI *string) (*Info, error) {
 	if ttl <= 0 {
 		ttl = DefaultTTL
+	}
+	if err := ValidateTTL(ttl); err != nil {
+		return nil, err
 	}
 	if name == "" {
 		suffix := make([]byte, 4)
@@ -131,6 +172,9 @@ func (s *Service) Adopt(ctx context.Context, branchID string, ttl time.Duration)
 	if ttl <= 0 {
 		ttl = DefaultTTL
 	}
+	if err := ValidateTTL(ttl); err != nil {
+		return nil, err
+	}
 	branch, err := s.branches.GetBranchByID(branchID)
 	if err != nil {
 		return nil, fmt.Errorf("branch not found: %w", err)
@@ -197,6 +241,9 @@ func (s *Service) removeFailed(branch *wal.Branch, userMayExist bool, cause erro
 func (s *Service) Extend(ctx context.Context, branchID string, ttl time.Duration) (time.Time, error) {
 	if ttl <= 0 {
 		return time.Time{}, fmt.Errorf("sandbox TTL extension must be positive")
+	}
+	if err := ValidateTTL(ttl); err != nil {
+		return time.Time{}, err
 	}
 	branch, err := s.branches.GetBranchByID(branchID)
 	if err != nil {

@@ -197,6 +197,9 @@ var pinSandboxCmd = &cobra.Command{
 		if cmd.Flags().Changed("ttl") && ttl <= 0 {
 			return fmt.Errorf("--ttl must be positive")
 		}
+		if ttl > walcli.MaxSandboxTTL {
+			return fmt.Errorf("--ttl is too large: at most one year; to keep a sandbox for good, use keep")
+		}
 
 		services, err := newCommandServices(cmd)
 		if err != nil {

@@ -322,11 +322,7 @@ func parseOptionalTTLMinutes(args map[string]interface{}) (time.Duration, error)
 	if !ok || minutes <= 0 {
 		return 0, fmt.Errorf("ttl_minutes must be a positive number")
 	}
-	ttl := time.Duration(minutes * float64(time.Minute))
-	if ttl <= 0 {
-		return 0, fmt.Errorf("ttl_minutes must be a positive number")
-	}
-	return ttl, nil
+	return walcli.TTLFromMinutes(minutes)
 }
 
 func toolSandboxCreate(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {
@@ -393,17 +389,14 @@ func toolSandboxKeep(ctx context.Context, s *Server, args map[string]interface{}
 	return "TTL removed; the branch is permanent now.", nil
 }
 
-// maxExtendMinutes bounds one extension to a year, well inside what a
-// time.Duration holds.
-const maxExtendMinutes = 365 * 24 * 60
-
 func toolSandboxExtend(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {
 	minutes, ok := argNumber(args, "ttl_minutes")
 	if !ok || minutes <= 0 {
 		return "", fmt.Errorf("ttl_minutes must be a positive number")
 	}
-	if minutes > maxExtendMinutes {
-		return "", fmt.Errorf("ttl_minutes is too large: at most %d (a year); to keep a sandbox for good, use argon_sandbox_keep", maxExtendMinutes)
+	ttl, err := walcli.TTLFromMinutes(minutes)
+	if err != nil {
+		return "", err
 	}
 	branch := argString(args, "branch")
 	if branch == "" {
@@ -413,7 +406,7 @@ func toolSandboxExtend(ctx context.Context, s *Server, args map[string]interface
 	if err != nil {
 		return "", err
 	}
-	expires, err := s.services.Sandbox.Extend(ctx, branchID, time.Duration(minutes*float64(time.Minute)))
+	expires, err := s.services.Sandbox.Extend(ctx, branchID, ttl)
 	if err != nil {
 		return "", err
 	}

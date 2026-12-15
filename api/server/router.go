@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -483,14 +482,7 @@ func parseOptionalTTLMinutes(v *float64) (time.Duration, error) {
 	if v == nil {
 		return 0, nil
 	}
-	if math.IsNaN(*v) || math.IsInf(*v, 0) || *v <= 0 {
-		return 0, fmt.Errorf("ttl_minutes must be positive")
-	}
-	ttl := time.Duration(*v * float64(time.Minute))
-	if ttl <= 0 {
-		return 0, fmt.Errorf("ttl_minutes must be positive")
-	}
-	return ttl, nil
+	return walcli.TTLFromMinutes(*v)
 }
 
 func (r *Router) createSandbox(c *gin.Context) {
