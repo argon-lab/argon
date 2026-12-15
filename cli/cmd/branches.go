@@ -91,7 +91,7 @@ var branchesListCmd = &cobra.Command{
 		}
 
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"branches": branches})
+			return writeJSON(cmd, map[string]any{"branches": nonNilSlice(branches)})
 		}
 		if len(branches) == 0 {
 			fmt.Printf("No branches found in project '%s'.\n", projectName)
@@ -105,7 +105,7 @@ var branchesListCmd = &cobra.Command{
 		for _, branch := range branches {
 			fmt.Printf("🌿 %s\n", branch.Name)
 			fmt.Printf("   LSN Range: %d → %d\n", branch.BaseLSN, branch.HeadLSN)
-			fmt.Printf("   Created: %v\n", branch.CreatedAt.Format("2006-01-02 15:04:05"))
+			fmt.Printf("   Created: %s\n", formatTableTime(branch.CreatedAt))
 			fmt.Println()
 		}
 

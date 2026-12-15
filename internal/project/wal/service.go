@@ -60,14 +60,28 @@ func NewProjectService(db *mongo.Database, walService *wal.Service, branchServic
 	return s, nil
 }
 
+// validateProjectName is the name check shared by CreateProject and
+// BeginImport, so no path can create a project the API cannot reach.
+func validateProjectName(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return wal.ErrProjectNameEmpty
+	}
+	// The REST router splits paths on '/', so such a name could be created
+	// but never reached through the API, the console or the SDK.
+	if strings.Contains(name, "/") {
+		return wal.ErrProjectNameSlash
+	}
+	return nil
+}
+
 // CreateProject creates a new WAL-enabled project. The project row goes in
 // last, so a project is never visible without its main branch, and the
 // unique name decides among creates that arrive together. A create that
 // loses there, or fails earlier, removes the record and main branch it made:
 // they belong to a project ID nothing else has seen.
 func (s *ProjectService) CreateProject(name string) (*wal.Project, error) {
-	if strings.TrimSpace(name) == "" {
-		return nil, wal.ErrProjectNameEmpty
+	if err := validateProjectName(name); err != nil {
+		return nil, err
 	}
 	ctx := context.Background()
 

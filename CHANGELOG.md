@@ -13,6 +13,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- The console's branch page now lists the branch's snapshots (LSN, collection,
+  document count, size and creation time, newest first) and refreshes the list
+  after you create one.
+  ([#292](https://github.com/argon-lab/argon/issues/292))
+
 - The REST time-travel info endpoint now returns snake_case keys, including
   `earliest_lsn`, `latest_lsn` and `entry_count`. The console uses these
   keys. The PascalCase keys are deprecated but remain available.
@@ -47,6 +52,10 @@ entry — a synchronization barrier, not in-proxy capture).
   including where `--read-only` and `--disable-tools` go in each client's
   config.
   ([#196](https://github.com/argon-lab/argon/issues/196))
+- `docs/AGENTS.md` documents MCP setup for VS Code as well, with
+  the portable `mcpServers` file (`~/.copilot/mcp-config.json` or a
+  workspace-root `.mcp.json`) as the main VS Code snippet.
+  ([#196](https://github.com/argon-lab/argon/issues/196))
 
 ### Changed
 
@@ -55,6 +64,11 @@ entry — a synchronization barrier, not in-proxy capture).
   formatted as `cannot delete branch with active children: child-a, child-b`,
   while still matching `ErrBranchHasChildren`.
   ([#276](https://github.com/argon-lab/argon/issues/276))
+- REST API and CLI JSON responses now return `[]` instead of `null` for empty
+  lists (`entries`, `plans`, `snapshots`, `changes`, `conflicts`,
+  `index_notes`, `projects`, `branches`, and `pins`; plus `sandboxes` in CLI
+  `-o json` output).
+  ([#285](https://github.com/argon-lab/argon/issues/285))
 - `argon time-travel query` defaults to the branch head unless `--lsn` is
   given. With a collection, it supports `--limit` (default 50) and `--skip`
   and reports the total before pagination.
@@ -63,6 +77,11 @@ entry — a synchronization barrier, not in-proxy capture).
   `reaped` and `skipped`. Each skipped sandbox now has separate `branch` and
   `reason` fields instead of a single string. Table output is unchanged.
   ([#275](https://github.com/argon-lab/argon/issues/275))
+
+- CLI tables and messages, including errors resolving `--time`, now show
+  timestamps in UTC using RFC 3339 (for example, `2026-12-11T23:18:14Z`).
+  `-o json` output is unchanged.
+  ([#287](https://github.com/argon-lab/argon/issues/287))
 
 - `argon sandbox extend -p P -b S --ttl 2h` sets a sandbox's expiry to now
   plus the TTL, as REST and `argon_sandbox_extend` already could. It refuses
@@ -81,6 +100,12 @@ entry — a synchronization barrier, not in-proxy capture).
   ([#242](https://github.com/argon-lab/argon/issues/242))
 
 ### Fixed
+
+- CLI diff, merge preview and undo previews, and the MCP diff and merge
+  preview tools, show readable non-string document IDs instead of internal
+  keys. JSON responses are unchanged. The MCP merge preview now also
+  lists each change and conflict.
+  ([#278](https://github.com/argon-lab/argon/issues/278))
 
 - `argon time-travel query -c COLLECTION` prints one JSON document per line
   in storage-key order instead of listing internal keys. `-o json` is unchanged.

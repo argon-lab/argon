@@ -96,7 +96,8 @@ func TestCLISourceStatusShowsChangeWaitingForNextWrite(t *testing.T) {
 		t.Fatalf("nothing waits, yet the table says so:\n%s", out.String())
 	}
 	out.Reset()
-	since := time.Date(2026, 11, 21, 22, 6, 3, 0, time.UTC)
+	// The table shows the previous day in UTC; JSON keeps the offset and milliseconds.
+	since := time.Date(2026, 11, 22, 0, 6, 3, 123000000, time.FixedZone("UTC+2", 2*60*60))
 	info := &walcli.SourceInfo{Mode: "exact", WaitingSince: &since}
 	printSourceStatus(cmd, info)
 	if !strings.Contains(out.String(), "Waiting:     a change made at 2026-11-21T22:06:03Z has been read and is stored when the source writes again") {
@@ -106,7 +107,7 @@ func TestCLISourceStatusShowsChangeWaitingForNextWrite(t *testing.T) {
 	if err := writeJSON(cmd, info); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), `"waiting_since": "2026-11-21T22:06:03Z"`) {
+	if !strings.Contains(out.String(), `"waiting_since": "2026-11-22T00:06:03.123+02:00"`) {
 		t.Fatalf("JSON output missing waiting_since:\n%s", out.String())
 	}
 }

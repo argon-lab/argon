@@ -9,6 +9,9 @@ value on stdout and diagnostics go to stderr. Every command whose help lists
 options were removed because they did not affect execution. Configure MongoDB
 through `MONGODB_URI`; configure server auth through `ARGON_API_TOKEN`.
 
+Tables and messages show timestamps in UTC using RFC 3339, for example
+`2026-12-11T23:18:14Z`. The `Z` means UTC.
+
 ## Projects & branches
 
 ```
@@ -19,6 +22,11 @@ argon branches list   -p P
 argon branches delete <name> -p P              refused for main, branches with
                                                live children, pinned branches
 ```
+
+Project, branch, sandbox and pin names must not be empty or contain `/`.
+The REST API, the web console and the SDKs address each of them as one path
+segment, so a name with `/` could not be reached there. Names created before
+this rule keep working from the CLI.
 
 ## Work with real databases
 

@@ -59,7 +59,7 @@ var projectsListCmd = &cobra.Command{
 		}
 
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"projects": projects})
+			return writeJSON(cmd, map[string]any{"projects": nonNilSlice(projects)})
 		}
 		if len(projects) == 0 {
 			fmt.Println("No projects found.")
@@ -73,7 +73,7 @@ var projectsListCmd = &cobra.Command{
 		for _, project := range projects {
 			fmt.Printf("📁 %s\n", project.Name)
 			fmt.Printf("   ID: %s\n", project.ID)
-			fmt.Printf("   Created: %v\n", project.CreatedAt.Format("2006-01-02 15:04:05"))
+			fmt.Printf("   Created: %s\n", formatTableTime(project.CreatedAt))
 			fmt.Println()
 		}
 

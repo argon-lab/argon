@@ -34,10 +34,10 @@ func TestAPI_ListSnapshots(t *testing.T) {
 	code, _ = do(t, router, "GET", "/api/v1/projects/snap-test/branches/no-such-branch/snapshots", nil)
 	require.Equal(t, http.StatusNotFound, code)
 
-	// Branch with no snapshots returns empty/nil snapshots list.
+	// Branch with no snapshots returns empty snapshots list.
 	code, resp := do(t, router, "GET", "/api/v1/projects/snap-test/branches/main/snapshots", nil)
 	require.Equal(t, http.StatusOK, code)
-	require.Nil(t, resp["snapshots"])
+	require.Equal(t, []interface{}{}, resp["snapshots"])
 
 	// Create a sandbox, insert a document, wait for capture, and create a snapshot via POST.
 	code, resp = do(t, router, "POST", "/api/v1/projects/snap-test/sandboxes",

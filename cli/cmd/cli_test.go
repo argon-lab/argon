@@ -28,6 +28,10 @@ func TestCLIHelperProcess(t *testing.T) {
 	if os.Getenv("ARGON_CLI_TEST_HELPER") != "1" {
 		return
 	}
+	// Set the zone in the CLI process, even on systems that ignore TZ.
+	if os.Getenv("ARGON_CLI_TEST_NON_UTC") == "1" {
+		time.Local = time.FixedZone("UTC-5", -5*60*60)
+	}
 	for i, arg := range os.Args {
 		if arg == "--" {
 			rootCmd.SetArgs(os.Args[i+1:])
@@ -275,6 +279,52 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 		_ = client.Database(metadataDatabase()).Drop(cleanup)
 	}()
 	call("projects", "list")
+	t.Run("project list shows the creation time in UTC", func(t *testing.T) {
+		createdAt, err := time.Parse(time.RFC3339Nano, created["created_at"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, stderr, err := invokeCLI(t, uri, "projects", "list")
+		if err != nil {
+			t.Fatalf("projects list: %v %s", err, stderr)
+		}
+		if want := "Created: " + createdAt.UTC().Format(time.RFC3339) + "\n"; !strings.Contains(out, want) {
+			t.Errorf("projects list missing %q in %q", want, out)
+		}
+	})
+	t.Run("sandbox create and list show the same UTC expiry", func(t *testing.T) {
+		t.Setenv("ARGON_CLI_TEST_NON_UTC", "1")
+		out, stderr, err := invokeCLI(t, uri, "sandbox", "create", "-p", project, "--name", "clock", "--ttl", "1h")
+		if err != nil {
+			t.Fatalf("sandbox create: %v %s", err, stderr)
+		}
+		t.Cleanup(func() {
+			if _, stderr, err := invokeCLI(t, uri, "sandbox", "discard", "-p", project, "-b", "clock"); err != nil {
+				t.Errorf("sandbox discard: %v %s", err, stderr)
+			}
+		})
+		_, rest, _ := strings.Cut(out, "Expires: ")
+		expiry, _, _ := strings.Cut(rest, "\n")
+		if _, err := time.Parse(time.RFC3339, expiry); err != nil || !strings.HasSuffix(expiry, "Z") {
+			t.Fatalf("sandbox create expiry = %q, want a UTC RFC 3339 timestamp", expiry)
+		}
+		list, stderr, err := invokeCLI(t, uri, "sandbox", "list", "-p", project)
+		if err != nil || !strings.Contains(list, expiry) {
+			t.Fatalf("sandbox list: want expiry %q, got %q: %v %s", expiry, list, err, stderr)
+		}
+	})
+	t.Run("time lookup errors show UTC timestamps", func(t *testing.T) {
+		_, stderr, err := invokeCLI(t, uri, "pin", "create", "-p", project, "--name", "old",
+			"--time", "2000-01-01T00:00:00+02:00")
+		if err == nil || !strings.Contains(stderr, "no entries found before timestamp 1999-12-31T22:00:00Z") {
+			t.Errorf("pin create: %v %s", err, stderr)
+		}
+		_, stderr, err = invokeCLI(t, uri, "restore", "preview", "-p", project, "-b", "main",
+			"--time", "2099-12-15T10:16:25-05:00")
+		if err == nil || !strings.Contains(stderr, "cannot find LSN for future timestamp 2099-12-15T15:16:25Z") {
+			t.Errorf("restore preview: %v %s", err, stderr)
+		}
+	})
 	checkout := call("checkout", "-p", project)
 	dbName := checkout["physical_db"].(string)
 	databases = append(databases, dbName)
@@ -1124,5 +1174,89 @@ func TestCLIRejectsBlankNames(t *testing.T) {
 		if err == nil || !strings.Contains(out+stderr, "branch name must not be empty") {
 			t.Fatalf("branches create %q: err=%v out=%q stderr=%q", name, err, out, stderr)
 		}
+	}
+}
+
+// Pins made before names were checked can contain '/'. Their default sandbox
+// name is derived from the pin name and must still be a valid branch name.
+func TestCLIPinSandboxDefaultNameForLegacySlashPin(t *testing.T) {
+	uri := os.Getenv("ARGON_TEST_MONGODB_URI")
+	if uri == "" {
+		t.Skip("set ARGON_TEST_MONGODB_URI to run the MongoDB integration workflow")
+	}
+	metadata := "argon_cli_legacypin_" + primitive.NewObjectID().Hex()
+	t.Setenv("ARGON_METADATA_DB", metadata)
+	ctx := context.Background()
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var databases []string
+	t.Cleanup(func() {
+		for _, name := range databases {
+			_ = client.Database(name).Drop(ctx)
+		}
+		_ = client.Database(metadata).Drop(ctx)
+		_ = client.Disconnect(ctx)
+	})
+	call := func(args ...string) map[string]any {
+		t.Helper()
+		stdout, stderr, err := invokeCLI(t, uri, append(args, "--output", "json")...)
+		if err != nil {
+			t.Fatalf("%v failed: %v %s %s", args, err, stdout, stderr)
+		}
+		var result map[string]any
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil {
+			t.Fatalf("%v output is not one JSON value: %q (%v)", args, stdout, err)
+		}
+		return result
+	}
+	call("projects", "create", "legacypin")
+	call("pin", "create", "-p", "legacypin", "--name", "baseline")
+	// Rename in the database, as an older version that allowed '/' would have stored it.
+	renamed, err := client.Database(metadata).Collection("wal_pins").UpdateOne(ctx, bson.M{"name": "baseline"}, bson.M{"$set": bson.M{"name": "v1/eval"}})
+	if err != nil || renamed.ModifiedCount != 1 {
+		t.Fatalf("rename pin: modified=%v err=%v", renamed, err)
+	}
+	sandbox := call("pin", "sandbox", "-p", "legacypin", "--name", "v1/eval")
+	connection := sandbox["connection_string"].(string)
+	physical := strings.Split(strings.Split(strings.Split(connection, "://")[1], "/")[1], "?")[0]
+	databases = append(databases, physical)
+	name, _ := sandbox["name"].(string)
+	if !strings.HasPrefix(name, "v1-eval-run-") || strings.Contains(name, "/") {
+		t.Fatalf("default sandbox name = %q, want v1-eval-run-<random>", name)
+	}
+}
+
+func TestCLIImportRejectsSlashInProjectName(t *testing.T) {
+	uri := os.Getenv("ARGON_TEST_MONGODB_URI")
+	if uri == "" {
+		t.Skip("set ARGON_TEST_MONGODB_URI to run the MongoDB import checks")
+	}
+	metadata := "argon_cli_importslash_" + primitive.NewObjectID().Hex()
+	t.Setenv("ARGON_METADATA_DB", metadata)
+	ctx := context.Background()
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := client.Database("argon_cli_importslash_src_" + primitive.NewObjectID().Hex())
+	t.Cleanup(func() {
+		_ = source.Drop(ctx)
+		_ = client.Database(metadata).Drop(ctx)
+		_ = client.Disconnect(ctx)
+	})
+	if _, err := source.Collection("items").InsertOne(ctx, bson.M{"_id": 1}); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, err := invokeCLI(t, uri, "import", "database", "--uri", uri, "--database", source.Name(),
+		"--project", "a/b", "--source-quiesced", "--yes")
+	if err == nil || !strings.Contains(out+stderr, "project name must not contain '/'") {
+		t.Fatalf("import with a '/' in the project name: err=%v out=%q stderr=%q", err, out, stderr)
+	}
+	// Neither a published nor a staged project may be left behind.
+	left, err := client.Database(metadata).Collection("wal_projects").CountDocuments(ctx, bson.M{})
+	if err != nil || left != 0 {
+		t.Fatalf("projects left behind by the refused import: count=%d err=%v", left, err)
 	}
 }

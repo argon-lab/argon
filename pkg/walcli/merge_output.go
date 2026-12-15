@@ -64,6 +64,16 @@ func ViewMergePlan(plan *merge.Plan, project string, followed bool) MergePlanVie
 // ordered compound keys and JavaScript scopes.
 func (view MergePlanView) MarshalJSON() ([]byte, error) {
 	type plainView MergePlanView
+	if view.Plan != nil && (view.Changes == nil || view.Conflicts == nil) {
+		plan := *view.Plan
+		if plan.Changes == nil {
+			plan.Changes = make([]merge.Change, 0)
+		}
+		if plan.Conflicts == nil {
+			plan.Conflicts = make([]merge.Conflict, 0)
+		}
+		view.Plan = &plan
+	}
 	data, err := json.Marshal(plainView(view))
 	var unsupported *json.UnsupportedValueError
 	if !errors.As(err, &unsupported) || unsupported.Value.Kind() != reflect.Float64 {

@@ -4,9 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/spf13/cobra"
 )
+
+func formatTableTime(t time.Time) string {
+	return t.UTC().Format(time.RFC3339)
+}
 
 func jsonOutput(cmd *cobra.Command) bool {
 	format, _ := cmd.Flags().GetString("output")
@@ -22,6 +27,13 @@ func encodeJSON(w io.Writer, value any) error {
 	encoder := json.NewEncoder(w)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(value)
+}
+
+func nonNilSlice[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }
 
 func init() {

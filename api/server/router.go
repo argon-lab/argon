@@ -14,9 +14,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"math"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -255,7 +255,7 @@ func (r *Router) stopIngester(branchID string) error {
 // server cannot fulfil as asked, and anything else is a server error.
 func sandboxCreateStatus(err error) int {
 	switch {
-	case errors.Is(err, walcli.ErrBranchNameEmpty):
+	case isInvalidName(err):
 		return http.StatusBadRequest
 	case errors.Is(err, walcli.ErrBranchExists):
 		return http.StatusConflict
@@ -264,6 +264,16 @@ func sandboxCreateStatus(err error) int {
 	default:
 		return http.StatusInternalServerError
 	}
+}
+
+// isInvalidName reports a create refused for its name: blank, or containing
+// '/', which this router could never route back to the new resource.
+func isInvalidName(err error) bool {
+	return errors.Is(err, walcli.ErrBranchNameEmpty) ||
+		errors.Is(err, walcli.ErrBranchNameSlash) ||
+		errors.Is(err, walcli.ErrProjectNameEmpty) ||
+		errors.Is(err, walcli.ErrProjectNameSlash) ||
+		errors.Is(err, walcli.ErrPinNameSlash)
 }
 
 func abortErr(c *gin.Context, status int, err error) {
@@ -290,13 +300,20 @@ func (r *Router) resolve(c *gin.Context) (projectID, branchID string, ok bool) {
 
 // --- projects ---
 
+func nonNilSlice[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
 func (r *Router) listProjects(c *gin.Context) {
 	projects, err := r.services.Projects.ListProjects()
 	if err != nil {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"projects": projects})
+	c.JSON(http.StatusOK, gin.H{"projects": nonNilSlice(projects)})
 }
 
 func (r *Router) createProject(c *gin.Context) {
@@ -310,7 +327,7 @@ func (r *Router) createProject(c *gin.Context) {
 	project, err := r.services.Projects.CreateProject(body.Name)
 	if err != nil {
 		status := http.StatusConflict
-		if errors.Is(err, walcli.ErrProjectNameEmpty) {
+		if isInvalidName(err) {
 			status = http.StatusBadRequest
 		}
 		abortErr(c, status, err)
@@ -331,7 +348,7 @@ func (r *Router) listBranches(c *gin.Context) {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"branches": branches})
+	c.JSON(http.StatusOK, gin.H{"branches": nonNilSlice(branches)})
 }
 
 func (r *Router) createBranch(c *gin.Context) {
@@ -365,7 +382,7 @@ func (r *Router) createBranch(c *gin.Context) {
 	branch, err := r.services.Branches.CreateBranch(projectID, body.Name, parent.ID)
 	if err != nil {
 		status := http.StatusConflict
-		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+		if isInvalidName(err) {
 			status = http.StatusBadRequest
 		}
 		abortErr(c, status, err)
@@ -443,7 +460,7 @@ func (r *Router) checkoutBranch(c *gin.Context) {
 		"collections":       info.Collections,
 		"documents":         info.Documents,
 		"indexes":           info.Indexes,
-		"index_notes":       info.IndexNotes,
+		"index_notes":       nonNilSlice(info.IndexNotes),
 	})
 }
 
@@ -465,14 +482,7 @@ func parseOptionalTTLMinutes(v *float64) (time.Duration, error) {
 	if v == nil {
 		return 0, nil
 	}
-	if math.IsNaN(*v) || math.IsInf(*v, 0) || *v <= 0 {
-		return 0, fmt.Errorf("ttl_minutes must be positive")
-	}
-	ttl := time.Duration(*v * float64(time.Minute))
-	if ttl <= 0 {
-		return 0, fmt.Errorf("ttl_minutes must be positive")
-	}
-	return ttl, nil
+	return walcli.TTLFromMinutes(*v)
 }
 
 func (r *Router) createSandbox(c *gin.Context) {
@@ -539,7 +549,7 @@ func (r *Router) createSandbox(c *gin.Context) {
 		"forked_from":       info.ForkedFrom,
 		"fork_lsn":          info.ForkLSN,
 		"indexes":           info.Indexes,
-		"index_notes":       info.IndexNotes,
+		"index_notes":       nonNilSlice(info.IndexNotes),
 	})
 }
 
@@ -555,7 +565,7 @@ func (r *Router) listPins(c *gin.Context) {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"pins": pins})
+	c.JSON(http.StatusOK, gin.H{"pins": nonNilSlice(pins)})
 }
 
 func (r *Router) createPin(c *gin.Context) {
@@ -588,7 +598,11 @@ func (r *Router) createPin(c *gin.Context) {
 	}
 	pin, err := r.services.Pins.Create(projectID, branch.ID, body.Name, body.LSN, body.Note)
 	if err != nil {
-		abortErr(c, http.StatusConflict, err)
+		status := http.StatusConflict
+		if isInvalidName(err) {
+			status = http.StatusBadRequest
+		}
+		abortErr(c, status, err)
 		return
 	}
 	c.JSON(http.StatusCreated, pin)
@@ -626,7 +640,7 @@ func (r *Router) branchFromPin(c *gin.Context) {
 	branch, err := r.services.Restore.CreateBranchFromPin(projectID, pin.BranchID, body.Name, pin.LSN)
 	if err != nil {
 		status := http.StatusConflict
-		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+		if isInvalidName(err) {
 			status = http.StatusBadRequest
 		}
 		abortErr(c, status, err)
@@ -666,12 +680,12 @@ func (r *Router) sandboxFromPin(c *gin.Context) {
 			abortErr(c, http.StatusInternalServerError, err)
 			return
 		}
-		name = pin.Name + "-run-" + hex.EncodeToString(suffix)
+		name = strings.ReplaceAll(pin.Name, "/", "-") + "-run-" + hex.EncodeToString(suffix)
 	}
 	branch, err := r.services.Restore.CreateBranchFromPin(projectID, pin.BranchID, name, pin.LSN)
 	if err != nil {
 		status := http.StatusConflict
-		if errors.Is(err, walcli.ErrBranchNameEmpty) {
+		if isInvalidName(err) {
 			status = http.StatusBadRequest
 		}
 		abortErr(c, status, err)
@@ -693,7 +707,7 @@ func (r *Router) sandboxFromPin(c *gin.Context) {
 		"forked_from":       info.ForkedFrom,
 		"fork_lsn":          info.ForkLSN,
 		"indexes":           info.Indexes,
-		"index_notes":       info.IndexNotes,
+		"index_notes":       nonNilSlice(info.IndexNotes),
 		"pin":               pin.Name,
 	})
 }
@@ -875,7 +889,7 @@ func (r *Router) listSnapshots(c *gin.Context) {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"snapshots": snaps})
+	c.JSON(http.StatusOK, gin.H{"snapshots": nonNilSlice(snaps)})
 }
 
 func (r *Router) createSnapshot(c *gin.Context) {

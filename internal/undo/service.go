@@ -76,6 +76,21 @@ type Plan struct {
 	// Unrecoverable documents were touched in-range but their oldest entry
 	// carries no pre-image (degraded capture); they cannot be restored.
 	Unrecoverable []string `json:"unrecoverable"`
+
+	// unrecoverableDocs keeps the collection and stored key of each
+	// Unrecoverable entry apart, in the same order, so text output can show
+	// the document ID readably. Collection names may contain '/'.
+	unrecoverableDocs []docKey
+}
+
+// UnrecoverableDocuments returns the collection and stored document key of
+// each Unrecoverable entry, in the same order.
+func (p *Plan) UnrecoverableDocuments() [][2]string {
+	docs := make([][2]string, len(p.unrecoverableDocs))
+	for i, key := range p.unrecoverableDocs {
+		docs[i] = [2]string{key.collection, key.id}
+	}
+	return docs
 }
 
 // BuildPlan computes the compensations for undoing [fromLSN, toLSN] on a
@@ -170,7 +185,6 @@ func (s *Service) buildPlan(branch *wal.Branch, fromLSN, toLSN int64, label stri
 	plan := &Plan{BranchID: branch.ID, FromLSN: fromLSN, ToLSN: toLSN, Actor: label, HeadLSN: branch.HeadLSN}
 	found := 0
 
-	type docKey struct{ collection, id string }
 	oldest := make(map[docKey]*wal.Entry)
 	conflicted := make(map[docKey]bool)
 
@@ -241,6 +255,7 @@ func (s *Service) buildPlan(branch *wal.Branch, fromLSN, toLSN int64, label stri
 			prior, err := s.mat.MaterializeDocument(&priorBranch, key.collection, key.id)
 			if err != nil {
 				plan.Unrecoverable = append(plan.Unrecoverable, fmt.Sprintf("%s/%s", key.collection, key.id))
+				plan.unrecoverableDocs = append(plan.unrecoverableDocs, key)
 				continue
 			}
 			var post bson.M
@@ -261,6 +276,7 @@ func (s *Service) buildPlan(branch *wal.Branch, fromLSN, toLSN int64, label stri
 			// A delete without a pre-image cannot be restored.
 			plan.Unrecoverable = append(plan.Unrecoverable,
 				fmt.Sprintf("%s/%s", key.collection, key.id))
+			plan.unrecoverableDocs = append(plan.unrecoverableDocs, key)
 		}
 	}
 	for i := range plan.Compensations {
@@ -280,9 +296,15 @@ func (s *Service) buildPlan(branch *wal.Branch, fromLSN, toLSN int64, label stri
 		}
 		return a.DocumentID < b.DocumentID
 	})
+	sort.Slice(plan.unrecoverableDocs, func(i, j int) bool {
+		a, b := plan.unrecoverableDocs[i], plan.unrecoverableDocs[j]
+		return fmt.Sprintf("%s/%s", a.collection, a.id) < fmt.Sprintf("%s/%s", b.collection, b.id)
+	})
 	sort.Strings(plan.Unrecoverable)
 	return plan, found, nil
 }
+
+type docKey struct{ collection, id string }
 
 // A missing pre-image is only evidence of insertion on a writer path that
 // knows the prior state. Legacy ingested puts may have been degraded updates.

@@ -85,7 +85,7 @@ func (s *Service) MaterializeAtTime(branch *wal.Branch, collection string, times
 // same before and after the first post-reset write.
 func (s *Service) FindLSNAtTime(branch *wal.Branch, timestamp time.Time) (int64, error) {
 	if timestamp.After(time.Now()) {
-		return 0, fmt.Errorf("cannot find LSN for future timestamp %v", timestamp)
+		return 0, fmt.Errorf("cannot find LSN for future timestamp %s", timestamp.UTC().Format(time.RFC3339))
 	}
 
 	latestLSN, err := s.wal.LatestLSNAtOrBefore(branch.ProjectID, branch.ID, timestamp, branch.HistoryHighWater())
@@ -93,7 +93,7 @@ func (s *Service) FindLSNAtTime(branch *wal.Branch, timestamp time.Time) (int64,
 		return 0, fmt.Errorf("failed to look up entries by timestamp: %w", err)
 	}
 	if latestLSN == 0 {
-		return 0, fmt.Errorf("no entries found before timestamp %v", timestamp)
+		return 0, fmt.Errorf("no entries found before timestamp %s", timestamp.UTC().Format(time.RFC3339))
 	}
 
 	return latestLSN, nil

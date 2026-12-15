@@ -551,6 +551,15 @@ func (s *Services) ResolveBranch(projectName, branchName string) (*wal.Branch, e
 	return branch, nil
 }
 
+// MaxSandboxTTL is the longest lifetime a sandbox can be given or extended to.
+const MaxSandboxTTL = sandbox.MaxTTL
+
+// TTLFromMinutes converts a request's ttl_minutes into a sandbox TTL, refusing
+// values that are not positive or that exceed the one-year limit.
+func TTLFromMinutes(minutes float64) (time.Duration, error) {
+	return sandbox.TTLFromMinutes(minutes)
+}
+
 // CreateSandbox returns the URI to hand to the caller at creation time.
 func (s *Services) CreateSandbox(ctx context.Context, projectID, parentID, name string, ttl time.Duration, credential bool) (*sandbox.Info, string, error) {
 	if credential {
@@ -587,8 +596,17 @@ var ErrBranchExists = branchwal.ErrBranchExists
 // ErrBranchNameEmpty reports a branch or sandbox name that is blank after trimming.
 var ErrBranchNameEmpty = branchwal.ErrBranchNameEmpty
 
+// ErrBranchNameSlash reports a branch or sandbox name that contains '/'.
+var ErrBranchNameSlash = branchwal.ErrBranchNameSlash
+
 // ErrProjectNameEmpty reports a project name that is blank after trimming.
 var ErrProjectNameEmpty = wal.ErrProjectNameEmpty
+
+// ErrProjectNameSlash reports a project name that contains '/'.
+var ErrProjectNameSlash = wal.ErrProjectNameSlash
+
+// ErrPinNameSlash reports a pin name that contains '/'.
+var ErrPinNameSlash = pin.ErrPinNameSlash
 
 // ErrCredentialUnavailable reports a deployment that cannot issue sandbox
 // credentials: it does not enforce authentication, or the engine may not

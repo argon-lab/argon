@@ -55,7 +55,7 @@ var snapshotCreateCmd = &cobra.Command{
 		}
 
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"snapshots": snaps, "lsn": branch.HeadLSN})
+			return writeJSON(cmd, map[string]any{"snapshots": nonNilSlice(snaps), "lsn": branch.HeadLSN})
 		}
 		fmt.Printf("Created %d collection snapshot(s) at LSN %d:\n", len(snaps), branch.HeadLSN)
 		for _, s := range snaps {
@@ -97,7 +97,7 @@ var snapshotListCmd = &cobra.Command{
 			return fmt.Errorf("failed to list snapshots: %w", err)
 		}
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"snapshots": snaps})
+			return writeJSON(cmd, map[string]any{"snapshots": nonNilSlice(snaps)})
 		}
 		if len(snaps) == 0 {
 			fmt.Println("No snapshots yet.")
@@ -107,7 +107,7 @@ var snapshotListCmd = &cobra.Command{
 		fmt.Printf("%-8s %-24s %8s %10s %s\n", "LSN", "COLLECTION", "DOCS", "BYTES", "CREATED")
 		for _, s := range snaps {
 			fmt.Printf("%-8d %-24s %8d %10d %s\n",
-				s.LSN, s.Collection, s.DocCount, s.SizeBytes, s.CreatedAt.Format("2006-01-02 15:04:05"))
+				s.LSN, s.Collection, s.DocCount, s.SizeBytes, formatTableTime(s.CreatedAt))
 		}
 		return nil
 	},

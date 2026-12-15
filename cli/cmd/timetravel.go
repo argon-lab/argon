@@ -61,8 +61,7 @@ var timeTravelInfoCmd = &cobra.Command{
 
 		if !info.EarliestTime.IsZero() {
 			fmt.Printf("   Time Range: %s → %s\n",
-				info.EarliestTime.Format("2006-01-02 15:04:05"),
-				info.LatestTime.Format("2006-01-02 15:04:05"))
+				formatTableTime(info.EarliestTime), formatTableTime(info.LatestTime))
 		}
 
 		fmt.Println()

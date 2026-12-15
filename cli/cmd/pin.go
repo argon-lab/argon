@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/argon-lab/argon/v2/pkg/walcli"
@@ -116,7 +117,7 @@ var pinListCmd = &cobra.Command{
 			return err
 		}
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"pins": pins})
+			return writeJSON(cmd, map[string]any{"pins": nonNilSlice(pins)})
 		}
 		if len(pins) == 0 {
 			fmt.Println("No pins.")
@@ -125,7 +126,7 @@ var pinListCmd = &cobra.Command{
 		fmt.Printf("%-24s %-16s %-10s %-24s %s\n", "NAME", "BRANCH", "LSN", "CREATED", "NOTE")
 		for _, p := range pins {
 			fmt.Printf("%-24s %-16s %-10d %-24s %s\n",
-				p.Name, p.BranchName, p.LSN, p.CreatedAt.Format(time.RFC3339), p.Note)
+				p.Name, p.BranchName, p.LSN, formatTableTime(p.CreatedAt), p.Note)
 		}
 		return nil
 	},
@@ -196,6 +197,9 @@ var pinSandboxCmd = &cobra.Command{
 		if cmd.Flags().Changed("ttl") && ttl <= 0 {
 			return fmt.Errorf("--ttl must be positive")
 		}
+		if ttl > walcli.MaxSandboxTTL {
+			return fmt.Errorf("--ttl is too large: at most one year; to keep a sandbox for good, use keep")
+		}
 
 		services, err := newCommandServices(cmd)
 		if err != nil {
@@ -210,7 +214,8 @@ var pinSandboxCmd = &cobra.Command{
 			if _, err := rand.Read(suffix); err != nil {
 				return fmt.Errorf("failed to generate sandbox name: %w", err)
 			}
-			as = name + "-run-" + hex.EncodeToString(suffix)
+			// Pins made before names were checked may contain '/'.
+			as = strings.ReplaceAll(name, "/", "-") + "-run-" + hex.EncodeToString(suffix)
 		}
 		branch, err := services.Restore.CreateBranchFromPin(projectID, branchID, as, lsn)
 		if err != nil {
@@ -221,12 +226,12 @@ var pinSandboxCmd = &cobra.Command{
 			return err
 		}
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"branch_id": info.BranchID, "name": info.BranchName, "connection_string": services.BranchConnectionString(info.PhysicalDB), "expires_at": info.ExpiresAt, "fork_lsn": lsn, "capture_managed": false, "indexes": info.Indexes, "index_notes": info.IndexNotes})
+			return writeJSON(cmd, map[string]any{"branch_id": info.BranchID, "name": info.BranchName, "connection_string": services.BranchConnectionString(info.PhysicalDB), "expires_at": info.ExpiresAt, "fork_lsn": lsn, "capture_managed": false, "indexes": info.Indexes, "index_notes": nonNilSlice(info.IndexNotes)})
 		}
 		fmt.Printf("Sandbox %q forked from pin %q (LSN %d), %d secondary index(es)\n", info.BranchName, name, lsn, info.Indexes)
 		printIndexNotes(cmd, info.IndexNotes)
 		fmt.Printf("Connect: %s\n", services.BranchConnectionString(info.PhysicalDB))
-		fmt.Printf("Expires: %s\n", info.ExpiresAt.Format(time.RFC3339))
+		fmt.Printf("Expires: %s\n", formatTableTime(info.ExpiresAt))
 		fmt.Printf("Run \"argon watch -p %s -b %s\" to capture writes as history.\n", projectName, info.BranchName)
 		return nil
 	},

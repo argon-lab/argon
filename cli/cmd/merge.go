@@ -48,19 +48,13 @@ merge plan.`,
 			return fmt.Errorf("diff failed: %w", err)
 		}
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"plan": plan})
+			view := *plan
+			view.Changes = nonNilSlice(view.Changes)
+			view.Conflicts = nonNilSlice(view.Conflicts)
+			return writeJSON(cmd, map[string]any{"plan": &view})
 		}
 		fmt.Printf("Merging %s → %s\n", plan.SourceBranch, plan.TargetBranch)
-		for _, c := range plan.Changes {
-			action := "put   "
-			if c.Delete {
-				action = "delete"
-			}
-			fmt.Printf("  %s %s/%s\n", action, c.Collection, c.DocumentID)
-		}
-		for _, c := range plan.Conflicts {
-			fmt.Printf("  CONFLICT %s/%s (both sides changed since the fork)\n", c.Collection, c.DocumentID)
-		}
+		walcli.WriteMergePlanItems(os.Stdout, plan, 6)
 		fmt.Printf("%d change(s), %d conflict(s)\n", len(plan.Changes), len(plan.Conflicts))
 		return nil
 	},
@@ -118,16 +112,7 @@ and the source connection string (--uri or ARGON_SOURCE_URI).`,
 			}
 		} else {
 			fmt.Fprintf(&response, "Merging %s → %s\n", plan.SourceBranch, plan.TargetBranch)
-			for _, c := range plan.Changes {
-				action := "put   "
-				if c.Delete {
-					action = "delete"
-				}
-				fmt.Fprintf(&response, "  %s %s/%s\n", action, c.Collection, c.DocumentID)
-			}
-			for _, c := range plan.Conflicts {
-				fmt.Fprintf(&response, "  CONFLICT %s/%s (both sides changed since the fork)\n", c.Collection, c.DocumentID)
-			}
+			walcli.WriteMergePlanItems(&response, plan, 6)
 			fmt.Fprintf(&response, "%d change(s), %d conflict(s)\n", len(plan.Changes), len(plan.Conflicts))
 			paths, err := plan.LiteralDollarPathCount()
 			if err != nil {
@@ -390,7 +375,7 @@ An unreadable plan is listed with its ID and error.`,
 			}
 		}
 		if jsonOutput(cmd) {
-			var plans []any
+			plans := make([]any, 0, len(entries))
 			for _, entry := range entries {
 				if entry.Err == nil {
 					p := entry.Plan
@@ -427,7 +412,7 @@ An unreadable plan is listed with its ID and error.`,
 			}
 			fmt.Printf("%-26s %-10s %-16s %8d %10d %s\n",
 				p.ID.Hex(), p.Status, p.SourceBranch+"→"+p.TargetBranch,
-				len(p.Changes), len(p.Conflicts), p.CreatedAt.Format("2006-01-02 15:04:05"))
+				len(p.Changes), len(p.Conflicts), formatTableTime(p.CreatedAt))
 			printExactBytesWarning(cmd.OutOrStdout(), count)
 			if followed[p.TargetBranchID] != "" {
 				fmt.Fprintln(cmd.OutOrStdout(), walcli.WriteBackReviewAdvice(projectName))

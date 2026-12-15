@@ -190,7 +190,7 @@ func printSourceStatus(cmd *cobra.Command, info *walcli.SourceInfo) {
 	}
 	fmt.Fprintf(out, "  State:       %s", info.State)
 	if !info.UpdatedAt.IsZero() {
-		fmt.Fprintf(out, " (last report %s)", info.UpdatedAt.Format(time.RFC3339))
+		fmt.Fprintf(out, " (last report %s)", formatTableTime(info.UpdatedAt))
 	}
 	fmt.Fprintln(out)
 	fmt.Fprintf(out, "  Health:      %s (%s)\n", info.Health.Kind, info.Health.Reason)
@@ -200,7 +200,7 @@ func printSourceStatus(cmd *cobra.Command, info *walcli.SourceInfo) {
 	}
 	if owner := info.Owner; owner != nil {
 		fmt.Fprintf(out, "  Owner:       %s on %s (PID %d, last heartbeat %s)\n",
-			owner.Kind, owner.Host, owner.PID, owner.HeartbeatAt.Format(time.RFC3339))
+			owner.Kind, owner.Host, owner.PID, formatTableTime(owner.HeartbeatAt))
 	}
 	fmt.Fprintf(out, "  Head:        LSN %d\n", info.HeadLSN)
 	if info.Position != nil {
@@ -210,15 +210,15 @@ func printSourceStatus(cmd *cobra.Command, info *walcli.SourceInfo) {
 		fmt.Fprintf(out, "  Consistent:  LSN %d is the source at Timestamp(%d, %d)\n", info.ConsistentLSN, info.ConsistentTime.T, info.ConsistentTime.I)
 	}
 	if !info.LastEventAt.IsZero() {
-		fmt.Fprintf(out, "  Last change: %s (stored %d ms after it happened)\n", info.LastEventAt.Format(time.RFC3339), info.LastEventLagMS)
+		fmt.Fprintf(out, "  Last change: %s (stored %d ms after it happened)\n", formatTableTime(info.LastEventAt), info.LastEventLagMS)
 	}
 	if info.WaitingSince != nil {
 		fmt.Fprintf(out, "  Waiting:     a change made at %s has been read and is stored when the source writes again. On an idle source that takes 10 to 20 seconds; any other write to the source deployment ends the wait.\n",
-			info.WaitingSince.Format(time.RFC3339))
+			formatTableTime(*info.WaitingSince))
 	}
 	if info.ResyncUnfinished {
 		fmt.Fprintf(out, "  Resync:      UNFINISHED since %s. Main is between its last consistent state and the source's current one. If the run was interrupted, `argon source resync -p %s` completes it.\n",
-			info.ResyncStartedAt.Format(time.RFC3339), info.Project)
+			formatTableTime(*info.ResyncStartedAt), info.Project)
 	}
 	if info.Mode == "catch_up" {
 		fmt.Fprintf(out, "  History:     CATCHING UP from LSN %d: %s. The current head has yet to reach a verified exact checkpoint.\n", info.InexactOpenFromLSN, info.InexactOpenReason)

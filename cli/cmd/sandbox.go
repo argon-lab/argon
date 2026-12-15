@@ -7,6 +7,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/argon-lab/argon/v2/pkg/walcli"
 	"github.com/spf13/cobra"
 )
 
@@ -62,6 +63,9 @@ it again right after creating its collection.`,
 		if cmd.Flags().Changed("ttl") && ttl <= 0 {
 			return fmt.Errorf("--ttl must be positive")
 		}
+		if ttl > walcli.MaxSandboxTTL {
+			return fmt.Errorf("--ttl is too large: at most one year; to keep a sandbox for good, use keep")
+		}
 
 		services, err := newCommandServices(cmd)
 		if err != nil {
@@ -100,7 +104,7 @@ it again right after creating its collection.`,
 		}
 
 		if jsonOutput(cmd) {
-			if err := writeJSON(cmd, map[string]any{"branch_id": info.BranchID, "name": info.BranchName, "physical_db": info.PhysicalDB, "connection_string": uri, "expires_at": info.ExpiresAt, "fork_lsn": info.ForkLSN, "capture_managed": watch, "indexes": info.Indexes, "index_notes": info.IndexNotes}); err != nil {
+			if err := writeJSON(cmd, map[string]any{"branch_id": info.BranchID, "name": info.BranchName, "physical_db": info.PhysicalDB, "connection_string": uri, "expires_at": info.ExpiresAt, "fork_lsn": info.ForkLSN, "capture_managed": watch, "indexes": info.Indexes, "index_notes": nonNilSlice(info.IndexNotes)}); err != nil {
 				return err
 			}
 		} else {
@@ -108,7 +112,7 @@ it again right after creating its collection.`,
 			// the command's output, the only place Argon ever returns it.
 			out := cmd.OutOrStdout()
 			fmt.Fprintf(out, "Sandbox %q forked from %s at LSN %d.\n", info.BranchName, info.ForkedFrom, info.ForkLSN)
-			fmt.Fprintf(out, "Expires: %s\n", info.ExpiresAt.Format(time.RFC3339))
+			fmt.Fprintf(out, "Expires: %s\n", formatTableTime(info.ExpiresAt))
 			fmt.Fprintf(out, "Connection string:\n  %s\n", uri)
 			printIndexNotes(cmd, info.IndexNotes)
 			if !watch {
@@ -154,7 +158,7 @@ var sandboxListCmd = &cobra.Command{
 			return err
 		}
 		if jsonOutput(cmd) {
-			return writeJSON(cmd, map[string]any{"sandboxes": sandboxes})
+			return writeJSON(cmd, map[string]any{"sandboxes": nonNilSlice(sandboxes)})
 		}
 		if len(sandboxes) == 0 {
 			fmt.Println("No sandboxes.")
@@ -167,7 +171,7 @@ var sandboxListCmd = &cobra.Command{
 			if state == "" {
 				state = "released"
 			}
-			expiry := b.ExpiresAt.Format(time.RFC3339)
+			expiry := formatTableTime(*b.ExpiresAt)
 			if b.IsExpired(now) {
 				expiry += " (expired)"
 			}
@@ -258,6 +262,9 @@ replaces the old one, so --ttl can also shorten it.`,
 		if ttl <= 0 {
 			return fmt.Errorf("--ttl must be positive")
 		}
+		if ttl > walcli.MaxSandboxTTL {
+			return fmt.Errorf("--ttl is too large: at most one year; to keep a sandbox for good, use keep")
+		}
 
 		services, err := newCommandServices(cmd)
 		if err != nil {
@@ -274,7 +281,7 @@ replaces the old one, so --ttl can also shorten it.`,
 		if jsonOutput(cmd) {
 			return writeJSON(cmd, map[string]any{"branch_id": branchID, "expires_at": expires})
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Expires: %s\n", expires.Format(time.RFC3339))
+		fmt.Fprintf(cmd.OutOrStdout(), "Expires: %s\n", formatTableTime(expires))
 		return nil
 	},
 }

@@ -91,6 +91,8 @@ function Actions({ project, branch }: { project: string; branch: string }) {
   });
   const snapshot = useMutation({
     mutationFn: () => api.createSnapshot(project, branch),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: ["snapshots", project, branch] }),
   });
   const remove = useMutation({
     mutationFn: () => api.deleteBranch(project, branch),
@@ -244,6 +246,80 @@ function Actions({ project, branch }: { project: string; branch: string }) {
             </p>
           )}
         </>
+      )}
+    </Panel>
+  );
+}
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(1)} ${units[i]}`;
+}
+
+function Snapshots({ project, branch }: { project: string; branch: string }) {
+  const q = useQuery({
+    queryKey: ["snapshots", project, branch],
+    queryFn: () => api.snapshots(project, branch),
+  });
+  // Newest first; the API does not guarantee an order.
+  const rows = useMemo(
+    () =>
+      [...(q.data?.snapshots ?? [])].sort(
+        (a, b) =>
+          Date.parse(b.created_at) - Date.parse(a.created_at) ||
+          b.lsn - a.lsn ||
+          a.collection.localeCompare(b.collection),
+      ),
+    [q.data],
+  );
+  return (
+    <Panel title="Snapshots">
+      {q.isLoading && <Loading what="snapshots" />}
+      {q.isError && <ErrorNote error={q.error} />}
+      {q.data && rows.length === 0 && (
+        <p className="text-sm text-brand-text-darker">
+          No snapshots yet. Use the snapshot button to create one.
+        </p>
+      )}
+      {rows.length > 0 && (
+        <table className="w-full text-left text-sm">
+          <thead className="font-mono text-[11px] uppercase tracking-widest text-brand-muted">
+            <tr>
+              <th className="py-1 font-normal">lsn</th>
+              <th className="py-1 font-normal">collection</th>
+              <th className="py-1 font-normal">docs</th>
+              <th className="py-1 font-normal">size</th>
+              <th className="py-1 font-normal">created</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((s) => (
+              <tr
+                key={s.id || `${s.lsn}-${s.collection}`}
+                className="border-t border-brand-edge"
+              >
+                <td className="py-1.5 font-mono text-xs">{s.lsn}</td>
+                <td className="py-1.5 font-mono text-xs text-brand-text-darker">
+                  {s.collection}
+                </td>
+                <td className="py-1.5 font-mono text-xs">{s.doc_count}</td>
+                <td className="py-1.5 font-mono text-xs">
+                  {formatBytes(s.size_bytes)}
+                </td>
+                <td className="py-1.5 font-mono text-xs text-brand-muted">
+                  {new Date(s.created_at).toLocaleString()}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </Panel>
   );
@@ -942,6 +1018,7 @@ export default function Branch() {
       </nav>
 
       <Actions project={project} branch={branch} />
+      <Snapshots project={project} branch={branch} />
       <Diff project={project} branch={branch} />
       <TimeTravel project={project} branch={branch} />
       <AgentLens project={project} branch={branch} onUndoActor={requestUndo} />

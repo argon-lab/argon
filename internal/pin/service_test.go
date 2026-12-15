@@ -1,0 +1,15 @@
+package pin
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestCreateRejectsSlashInName(t *testing.T) {
+	s := &Service{}
+	for _, name := range []string{"v1/eval", "/", "v1/"} {
+		if _, err := s.Create("project", "branch", name, 0, ""); !errors.Is(err, ErrPinNameSlash) {
+			t.Errorf("Create(%q) err = %v, want ErrPinNameSlash", name, err)
+		}
+	}
+}
