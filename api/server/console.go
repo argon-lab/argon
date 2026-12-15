@@ -21,9 +21,7 @@ import (
 	"github.com/argon-lab/argon/v2/pkg/version"
 	"github.com/argon-lab/argon/v2/pkg/walcli"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 // Version shares the embedded release metadata with the CLI. Release builds
@@ -306,60 +304,29 @@ func (r *Router) listEntries(c *gin.Context) {
 	if !ok {
 		return
 	}
-	filter := bson.M{"branch_id": branchID}
-	lsnRange := bson.M{}
-	fromLSN, err := intQuery(c, "from_lsn", 0)
-	if err != nil {
+	q := walcli.HistoryQuery{
+		BranchID:   branchID,
+		Actor:      c.Query("actor"),
+		Collection: c.Query("collection"),
+		Ascending:  c.Query("order") == "asc",
+	}
+	var err error
+	if q.FromLSN, err = intQuery(c, "from_lsn", 0); err != nil {
 		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
-	if fromLSN > 0 {
-		lsnRange["$gte"] = fromLSN
-	}
-	toLSN, err := intQuery(c, "to_lsn", 0)
-	if err != nil {
+	if q.ToLSN, err = intQuery(c, "to_lsn", 0); err != nil {
 		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
-	if toLSN > 0 {
-		lsnRange["$lte"] = toLSN
-	}
-	if len(lsnRange) > 0 {
-		filter["lsn"] = lsnRange
-	}
-	if actor := c.Query("actor"); actor != "" {
-		filter["actor"] = actor
-	}
-	if collection := c.Query("collection"); collection != "" {
-		filter["collection"] = collection
-	}
-
-	limit, err := intQuery(c, "limit", 50)
-	if err != nil {
+	if q.Limit, err = intQuery(c, "limit", 50); err != nil {
 		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
-	if limit < 1 || limit > 500 {
-		limit = 500
-	}
-	order := -1 // newest first: the timeline reads backwards
-	if c.Query("order") == "asc" {
-		order = 1
-	}
-
-	// One extra row answers "is there another page" without a count.
-	opts := options.Find().
-		SetSort(bson.D{{Key: "lsn", Value: order}}).
-		SetLimit(limit + 1)
-	entries, err := r.services.WAL.GetEntries(filter, opts)
+	entries, hasMore, err := r.services.ListHistory(q)
 	if err != nil {
 		abortErr(c, http.StatusInternalServerError, err)
 		return
-	}
-	hasMore := false
-	if int64(len(entries)) > limit {
-		hasMore = true
-		entries = entries[:limit]
 	}
 	c.JSON(http.StatusOK, gin.H{"entries": nonNilSlice(entries), "has_more": hasMore})
 }

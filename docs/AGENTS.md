@@ -87,9 +87,9 @@ agent's output deterministic.
 claude mcp add argon -- argon mcp
 ```
 
-Sixteen tools: sandbox create/discard/keep/extend · project list · branch
+Seventeen tools: sandbox create/discard/keep/extend · project list · branch
 list · connect · diff · merge preview/apply · undo · snapshot create · pin
-create/list/sandbox · time_travel_query. The server runs a capture ingester
+create/list/sandbox · time_travel_query · history. The server runs a capture ingester
 for every sandbox it hands out — no extra process.
 
 `argon_time_travel_query` reads one collection as it was at an earlier `lsn`
@@ -97,6 +97,13 @@ for every sandbox it hands out — no extra process.
 it refuses to read a branch whose capture is incomplete. Documents come back
 as relaxed Extended JSON with their keys in sorted order at every level, so
 the same read gives the same bytes.
+
+`argon_history` lists a branch's recent history entries, newest first. Each entry
+includes, among other fields, `lsn`, `actor`, `collection`, `operation`,
+`document_id` and `timestamp`. Optional arguments: `limit` (default 50; larger
+values are capped at 500; below 1 is refused), `from_lsn`, `to_lsn`, `actor` and
+`collection`, as `GET .../entries` does. It is where an agent finds the LSNs
+`argon_undo` needs.
 
 `argon_undo` reverts an LSN range (`from_lsn`, optional `to_lsn` and `actor`)
 or, with `merge_plan_id` (the plan ID `argon_merge_preview` returns and
@@ -121,7 +128,7 @@ could by then be outside MongoDB's snapshot history, and that `diff` reported
 the history as incomplete.
 
 Every tool declares how it behaves (MCP tool annotations): `argon_branch_list`,
-`argon_diff`, `argon_pin_list`, `argon_project_list` and
+`argon_diff`, `argon_history`, `argon_pin_list`, `argon_project_list` and
 `argon_time_travel_query` are read-only; `argon_merge_apply`,
 `argon_undo` and `argon_sandbox_discard` are marked destructive, so clients
 that ask before destructive calls will ask before those.
