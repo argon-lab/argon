@@ -112,14 +112,20 @@ Use "argon time-travel info" to find LSNs, and --dry-run to preview.`,
 				if c.Restore == nil {
 					action = "delete "
 				}
-				fmt.Printf("  %s %s/%s\n", action, c.Collection, c.DocumentID)
+				fmt.Printf("  %s %s/%s\n", action, c.Collection, walcli.FormatDocumentID(c.DocumentID))
 			}
 			for _, c := range plan.Conflicts {
 				fmt.Printf("  CONFLICT %s/%s: modified by %q at LSN %d — skipped\n",
-					c.Collection, c.DocumentID, c.OtherActor, c.AtLSN)
+					c.Collection, walcli.FormatDocumentID(c.DocumentID), c.OtherActor, c.AtLSN)
 			}
-			for _, u := range plan.Unrecoverable {
-				fmt.Printf("  UNRECOVERABLE %s: no pre-image available — skipped\n", u)
+			if docs := plan.UnrecoverableDocuments(); len(docs) == len(plan.Unrecoverable) {
+				for _, d := range docs {
+					fmt.Printf("  UNRECOVERABLE %s/%s: no pre-image available — skipped\n", d[0], walcli.FormatDocumentID(d[1]))
+				}
+			} else {
+				for _, u := range plan.Unrecoverable {
+					fmt.Printf("  UNRECOVERABLE %s: no pre-image available — skipped\n", u)
+				}
 			}
 
 		}

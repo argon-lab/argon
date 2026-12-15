@@ -54,16 +54,7 @@ merge plan.`,
 			return writeJSON(cmd, map[string]any{"plan": &view})
 		}
 		fmt.Printf("Merging %s → %s\n", plan.SourceBranch, plan.TargetBranch)
-		for _, c := range plan.Changes {
-			action := "put   "
-			if c.Delete {
-				action = "delete"
-			}
-			fmt.Printf("  %s %s/%s\n", action, c.Collection, c.DocumentID)
-		}
-		for _, c := range plan.Conflicts {
-			fmt.Printf("  CONFLICT %s/%s (both sides changed since the fork)\n", c.Collection, c.DocumentID)
-		}
+		walcli.WriteMergePlanItems(os.Stdout, plan, 6)
 		fmt.Printf("%d change(s), %d conflict(s)\n", len(plan.Changes), len(plan.Conflicts))
 		return nil
 	},
@@ -121,16 +112,7 @@ and the source connection string (--uri or ARGON_SOURCE_URI).`,
 			}
 		} else {
 			fmt.Fprintf(&response, "Merging %s → %s\n", plan.SourceBranch, plan.TargetBranch)
-			for _, c := range plan.Changes {
-				action := "put   "
-				if c.Delete {
-					action = "delete"
-				}
-				fmt.Fprintf(&response, "  %s %s/%s\n", action, c.Collection, c.DocumentID)
-			}
-			for _, c := range plan.Conflicts {
-				fmt.Fprintf(&response, "  CONFLICT %s/%s (both sides changed since the fork)\n", c.Collection, c.DocumentID)
-			}
+			walcli.WriteMergePlanItems(&response, plan, 6)
 			fmt.Fprintf(&response, "%d change(s), %d conflict(s)\n", len(plan.Changes), len(plan.Conflicts))
 			paths, err := plan.LiteralDollarPathCount()
 			if err != nil {
