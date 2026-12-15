@@ -92,6 +92,12 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- CLI diff, merge preview and undo previews, and the MCP diff and merge
+  preview tools, show readable non-string document IDs instead of internal
+  keys. JSON responses are unchanged. The MCP merge preview now also
+  lists each change and conflict.
+  ([#278](https://github.com/argon-lab/argon/issues/278))
+
 - `argon time-travel query -c COLLECTION` prints one JSON document per line
   in storage-key order instead of listing internal keys. `-o json` is unchanged.
   ([#277](https://github.com/argon-lab/argon/issues/277))

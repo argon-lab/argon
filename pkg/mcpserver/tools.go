@@ -603,16 +603,7 @@ func toolDiff(ctx context.Context, s *Server, args map[string]interface{}) (stri
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Merging %s into %s would:\n", plan.SourceBranch, plan.TargetBranch)
-	for _, c := range plan.Changes {
-		action := "put"
-		if c.Delete {
-			action = "delete"
-		}
-		fmt.Fprintf(&sb, "  %s %s/%s\n", action, c.Collection, c.DocumentID)
-	}
-	for _, c := range plan.Conflicts {
-		fmt.Fprintf(&sb, "  CONFLICT %s/%s (both sides changed since the fork)\n", c.Collection, c.DocumentID)
-	}
+	walcli.WriteMergePlanItems(&sb, plan, 0)
 	formatPlanSummary(&sb, len(plan.Changes), len(plan.Conflicts))
 	return sb.String(), nil
 }
@@ -633,6 +624,7 @@ func toolMergePreview(ctx context.Context, s *Server, args map[string]interface{
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Merge plan %s (%s into %s): ", plan.ID.Hex(), plan.SourceBranch, plan.TargetBranch)
 	formatPlanSummary(&sb, len(plan.Changes), len(plan.Conflicts))
+	walcli.WriteMergePlanItems(&sb, plan, 0)
 	if plan.FollowedDatabase != "" {
 		sb.WriteString(walcli.WriteBackReviewAdvice(argString(args, "project")))
 	} else if len(plan.Conflicts) > 0 {
