@@ -724,3 +724,39 @@ func TestPinBranchRejectsBlankName(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, code, "%v", resp)
 	require.Contains(t, resp["error"], "branch name must not be empty")
 }
+
+// keep is for sandboxes, so it refuses main and a sandbox kept already.
+// release on a branch that is not checked out answers 200 and says so.
+func TestAPI_KeepAndReleaseReportWhatTheyDid(t *testing.T) {
+	dbName := fmt.Sprintf("argon_api_keep_release_test_%d", time.Now().UnixNano())
+	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = services.Client.Database(dbName).Drop(context.Background())
+	})
+	router := NewRouter(services)
+	t.Cleanup(router.Shutdown)
+
+	code, _ := do(t, router, "POST", "/api/v1/projects", map[string]string{"name": "keeprel"})
+	require.Equal(t, http.StatusCreated, code)
+
+	code, resp := do(t, router, "POST", "/api/v1/projects/keeprel/sandboxes/main/keep", nil)
+	require.Equal(t, http.StatusConflict, code, "%v", resp)
+	assert.Contains(t, fmt.Sprint(resp), "not a sandbox (no TTL)")
+
+	code, resp = do(t, router, "POST", "/api/v1/projects/keeprel/sandboxes",
+		map[string]interface{}{"name": "box", "ttl_minutes": 30})
+	require.Equal(t, http.StatusCreated, code, "%v", resp)
+	physical := dbFromURI(resp["connection_string"].(string))
+	t.Cleanup(func() { _ = services.Client.Database(physical).Drop(context.Background()) })
+	code, resp = do(t, router, "POST", "/api/v1/projects/keeprel/sandboxes/box/keep", nil)
+	require.Equal(t, http.StatusOK, code, "%v", resp)
+	assert.Equal(t, true, resp["kept"])
+	code, resp = do(t, router, "POST", "/api/v1/projects/keeprel/sandboxes/box/keep", nil)
+	require.Equal(t, http.StatusConflict, code, "a second keep finds an ordinary branch: %v", resp)
+
+	code, resp = do(t, router, "POST", "/api/v1/projects/keeprel/branches/main/release", nil)
+	require.Equal(t, http.StatusOK, code, "%v", resp)
+	assert.Equal(t, false, resp["released"])
+	assert.Equal(t, "branch main is not checked out; nothing to release", resp["message"])
+}
