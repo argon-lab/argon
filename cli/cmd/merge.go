@@ -25,6 +25,10 @@ documents both sides changed differently since the fork (conflicts).
 Nothing is persisted; use "argon merge preview" to open a reviewable
 merge plan.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		canonical, err := wantsExtendedJSON(cmd)
+		if err != nil {
+			return err
+		}
 		projectName, _ := cmd.Flags().GetString("project")
 		branchName, _ := cmd.Flags().GetString("branch")
 		if projectName == "" || branchName == "" {
@@ -48,6 +52,13 @@ merge plan.`,
 			return fmt.Errorf("diff failed: %w", err)
 		}
 		if jsonOutput(cmd) {
+			if canonical {
+				data, err := plan.CLIJSON(false)
+				if err != nil {
+					return err
+				}
+				return writeJSON(cmd, map[string]any{"plan": data})
+			}
 			view := *plan
 			view.Changes = nonNilSlice(view.Changes)
 			view.Conflicts = nonNilSlice(view.Conflicts)
