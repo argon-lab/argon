@@ -140,8 +140,21 @@ writes that never reached the WAL. Run "argon source resync" after release.`,
 		if err != nil {
 			return err
 		}
-		if err := services.Checkout.Release(context.Background(), branchID); err != nil {
+		released, err := services.Checkout.ReleaseChecked(context.Background(), branchID)
+		if err != nil {
 			return fmt.Errorf("release failed: %w", err)
+		}
+		if !released {
+			name := branchName
+			if name == "" {
+				name = "main"
+			}
+			msg := fmt.Sprintf("branch %s is not checked out; nothing to release", name)
+			if jsonOutput(cmd) {
+				return writeJSON(cmd, map[string]any{"branch_id": branchID, "released": false, "message": msg})
+			}
+			fmt.Println(msg)
+			return nil
 		}
 		if jsonOutput(cmd) {
 			return writeJSON(cmd, map[string]any{"branch_id": branchID, "released": true})
