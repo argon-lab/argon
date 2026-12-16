@@ -18,6 +18,17 @@ func jsonOutput(cmd *cobra.Command) bool {
 	return format == "json"
 }
 
+func wantsExtendedJSON(cmd *cobra.Command) (bool, error) {
+	extended, err := cmd.Flags().GetBool("extended-json")
+	if err != nil {
+		return false, err
+	}
+	if extended && !jsonOutput(cmd) {
+		return false, fmt.Errorf("--extended-json requires --output json")
+	}
+	return extended, nil
+}
+
 // One JSON value per successful command; diagnostics stay on stderr.
 func writeJSON(cmd *cobra.Command, value any) error {
 	return encodeJSON(cmd.OutOrStdout(), value)
@@ -37,6 +48,9 @@ func nonNilSlice[T any](s []T) []T {
 }
 
 func init() {
+	for _, command := range []*cobra.Command{diffCmd, timeTravelQueryCmd, undoCmd} {
+		command.Flags().Bool("extended-json", false, "Preserve BSON types in JSON document output")
+	}
 	for _, command := range []*cobra.Command{
 		projectsCreateCmd, projectsListCmd, branchesCreateCmd, branchesListCmd, branchesDeleteCmd,
 		sandboxCreateCmd, sandboxListCmd, sandboxDiscardCmd, sandboxKeepCmd, sandboxExtendCmd, sandboxSweepCmd,

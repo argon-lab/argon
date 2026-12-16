@@ -364,10 +364,27 @@ func (r *Router) listEntries(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"entries": nonNilSlice(entries), "has_more": hasMore})
 }
 
+// documentJSONMode opts only document reads into a different wire format.
+func documentJSONMode(c *gin.Context) (canonical, ok bool) {
+	switch c.Query("format") {
+	case "", "json":
+		return false, true
+	case "ejson":
+		return true, true
+	default:
+		abortErr(c, http.StatusBadRequest, fmt.Errorf("invalid format: use json or ejson"))
+		return false, false
+	}
+}
+
 // --- time travel reads ---
 
 func (r *Router) timeTravelQuery(c *gin.Context) {
 	_, branchID, ok := r.resolve(c)
+	if !ok {
+		return
+	}
+	canonical, ok := documentJSONMode(c)
 	if !ok {
 		return
 	}
@@ -414,12 +431,33 @@ func (r *Router) timeTravelQuery(c *gin.Context) {
 		return
 	}
 	documents, total := r.services.TimeTravel.PageDocuments(docsByID, skip, limit)
-	c.JSON(http.StatusOK, gin.H{
-		"lsn":        lsn,
-		"collection": collection,
-		"total":      total,
-		"documents":  documents,
-	})
+	response := gin.H{"lsn": lsn, "collection": collection, "total": total, "documents": documents}
+	if !canonical {
+		c.JSON(http.StatusOK, response)
+		return
+	}
+	encoded := make([]json.RawMessage, 0, len(documents))
+	var paths []string
+	for i, doc := range documents {
+		value, markers, err := walcli.CanonicalDocumentJSON(doc, "documents", strconv.Itoa(i))
+		if err != nil {
+			abortErr(c, http.StatusInternalServerError, err)
+			return
+		}
+		encoded = append(encoded, value)
+		paths = append(paths, markers...)
+	}
+	response["documents"] = encoded
+	if len(paths) > 0 {
+		response["literal_dollar_paths"] = paths
+	}
+	// Marshal before committing the status so errors cannot produce an empty 200.
+	data, err := json.Marshal(response)
+	if err != nil {
+		abortErr(c, http.StatusInternalServerError, fmt.Errorf("encode time travel response: %w", err))
+		return
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", data)
 }
 
 // --- merge plans (read side) ---

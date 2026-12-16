@@ -223,6 +223,24 @@ guaranteed, what it costs the source and what stops it.
 
 ## History: time travel, undo, restore
 
+For `diff`, `time-travel query`, and `undo --dry-run`, add
+`-o json --extended-json` to preserve BSON document types (for example,
+a 64-bit integer is represented as `{"$numberLong":"9007199254740993"}`).
+Plain `-o json` keeps its existing output. The REST diff and time-travel
+query endpoints use `?format=ejson` for the same opt-in.
+
+If a BSON document contains a literal dollar-prefixed key such as `$oid`,
+the result also lists `literal_dollar_paths`. Each path names the **object**
+containing the literal key, not the key itself. Like saved merge plans, diff
+lists these paths on each change or conflict (e.g. `document.details`), and
+undo lists them on each compensation (e.g. `restore.details`). Time travel
+lists them at the response root: REST starts at `documents.0`, a CLI
+collection query at `documents.<id>`, and a CLI whole-branch query at
+`collections.<collection>.<id>`. A dot or backslash in a key is escaped with a
+backslash. Use these paths before interpreting Extended JSON wrappers; a
+generic Extended JSON decoder applied directly to a marked object can
+misread a literal key as a typed value.
+
 ```
 argon time-travel info  -p P -b B
 argon time-travel query -p P -b B [--lsn N] [-c collection [--limit N] [--skip N]]

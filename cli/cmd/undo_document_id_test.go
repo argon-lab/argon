@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"os"
 	"strconv"
 	"strings"
@@ -113,4 +114,33 @@ func TestUndoDryRunTextShowsDocumentIDs(t *testing.T) {
 	if err != nil || !strings.Contains(out, "~argon:bson:") {
 		t.Fatalf("undo JSON must keep its original document_id representation: %q (%v: %s)", out, err, stderr)
 	}
+	out, stderr, err = invokeCLI(t, uri, append(args, "-o", "json", "--extended-json")...)
+	if err != nil {
+		t.Fatalf("typed undo --dry-run: %v: %s", err, stderr)
+	}
+	var result struct {
+		Plan struct {
+			Compensations []json.RawMessage
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatal(err)
+	}
+	foundOID := false
+	for _, raw := range result.Plan.Compensations {
+		var compensation bson.M
+		if err := bson.UnmarshalExtJSON(raw, true, &compensation); err != nil {
+			t.Fatal(err)
+		}
+		if id, ok := compensation["id"].(primitive.ObjectID); ok && id == oid {
+			foundOID = true
+			if compensation["restore"] != nil {
+				t.Errorf("undoing an insertion should retain a null restore document: %s", raw)
+			}
+		}
+	}
+	if !foundOID {
+		t.Fatalf("undo did not preserve the original ObjectID: %s", out)
+	}
+
 }

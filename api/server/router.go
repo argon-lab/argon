@@ -719,6 +719,10 @@ func (r *Router) diffBranch(c *gin.Context) {
 	if !ok {
 		return
 	}
+	canonical, ok := documentJSONMode(c)
+	if !ok {
+		return
+	}
 	if err := r.services.SyncBranch(c.Request.Context(), branchID); err != nil {
 		abortErr(c, http.StatusServiceUnavailable, err)
 		return
@@ -726,6 +730,15 @@ func (r *Router) diffBranch(c *gin.Context) {
 	plan, err := r.services.Merge.Compute(branchID)
 	if err != nil {
 		abortErr(c, http.StatusBadRequest, err)
+		return
+	}
+	if canonical {
+		data, err := plan.CLIJSON(false)
+		if err != nil {
+			abortErr(c, http.StatusInternalServerError, err)
+			return
+		}
+		c.Data(http.StatusOK, "application/json; charset=utf-8", data)
 		return
 	}
 	writePlanJSON(c, http.StatusOK, walcli.ViewMergePlan(plan, "", false))
