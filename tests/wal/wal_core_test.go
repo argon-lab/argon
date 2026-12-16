@@ -2,6 +2,7 @@ package wal_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"testing"
@@ -209,4 +210,42 @@ func TestProjectService_CreateProject(t *testing.T) {
 	projects, err := projectService.ListProjects()
 	assert.NoError(t, err)
 	assert.Len(t, projects, 1)
+}
+
+func TestBranchService_DeleteBranchNamesChildren(t *testing.T) {
+	db := setupTestDB(t)
+
+	walService, err := wal.NewService(db)
+	require.NoError(t, err)
+
+	branchService, err := branchwal.NewBranchService(db, walService)
+	require.NoError(t, err)
+
+	mainBranch, err := branchService.CreateBranch("project-children", "main", "")
+	require.NoError(t, err)
+
+	parentBranch, err := branchService.CreateBranch("project-children", "sb1", mainBranch.ID)
+	require.NoError(t, err)
+
+	_, err = branchService.CreateBranch("project-children", "v1-run-5e21006d", parentBranch.ID)
+	require.NoError(t, err)
+	_, err = branchService.CreateBranch("project-children", "fromv1", parentBranch.ID)
+	require.NoError(t, err)
+
+	err = branchService.DeleteBranch("project-children", "sb1")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, branchwal.ErrBranchHasChildren))
+	assert.Contains(t, err.Error(), "fromv1")
+	assert.Contains(t, err.Error(), "v1-run-5e21006d")
+
+	// Add 5 more children (total 7) to verify list capping and "and N more".
+	for i := 1; i <= 5; i++ {
+		_, err = branchService.CreateBranch("project-children", fmt.Sprintf("z-child-%d", i), parentBranch.ID)
+		require.NoError(t, err)
+	}
+
+	err = branchService.DeleteBranch("project-children", "sb1")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, branchwal.ErrBranchHasChildren))
+	assert.Contains(t, err.Error(), "and 2 more")
 }
