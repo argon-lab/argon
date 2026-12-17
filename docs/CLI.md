@@ -431,8 +431,13 @@ See [required MongoDB roles](OPERATIONS.md#exposure-and-credentials).
 
 `sweep` reaps expired sandboxes and reports any it skips, including pinned
 ones. A sandbox credential stays valid after expiry until a sweep reaps the
-sandbox. `extend` sets the expiry to now plus `--ttl` for a sandbox that is
-still needed, and `keep` removes the TTL and leaves the credential valid until
+sandbox. An expired sandbox that has child branches cannot be deleted, because
+the children read their history through it. The sweep still releases its
+physical database and revokes its credential, keeps the branch record and
+history, and reports it as skipped with the child names. It reports it again on
+each later sweep until the children are gone, then the next sweep deletes it.
+`extend` sets the expiry to now plus `--ttl` for a sandbox that is still
+needed, and `keep` removes the TTL and leaves the credential valid until
 `discard`. Bare CLI commands do not start background workers. Keep
 `watch` running and schedule `sweep`, or use console/API/MCP managed sandboxes.
 `sandbox create --watch` starts capture before it prints the connection string
@@ -477,8 +482,9 @@ argon restore preview -p P -b B --lsn N --output json  # {"branch": ..., "target
 
 `sandbox sweep --output json` returns two arrays. `reaped` lists the names of
 discarded sandboxes. Each entry in `skipped` gives the branch and the reason
-it could not be discarded, for example
-`{"branch":"sb1","reason":"cannot delete branch with active children: child"}`.
+it could not be discarded, and for a sandbox kept for its children, a
+`children` array with their names, for example
+`{"branch":"sb1","reason":"expired: database and credential released, branch kept because it has child branches: fromv1","children":["fromv1"]}`.
 If nothing expired, the result is `{"reaped":[],"skipped":[]}`.
 
 Doctor/status return nonzero when readiness fails. They apply the same

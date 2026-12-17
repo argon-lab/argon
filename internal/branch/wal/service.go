@@ -579,6 +579,17 @@ func (s *BranchService) deleteBranch(branch *wal.Branch) error {
 // RequireDeletable performs the same main/child/pin checks as deletion,
 // before a caller discards a physical database or stops its capture worker.
 func (s *BranchService) RequireDeletable(branchID string) error {
+	return s.requireDeletable(branchID, false)
+}
+
+// RequireReclaimable is RequireDeletable without the child check, for a
+// branch whose database is released while its record stays for its children.
+// A pinned branch is still refused.
+func (s *BranchService) RequireReclaimable(branchID string) error {
+	return s.requireDeletable(branchID, true)
+}
+
+func (s *BranchService) requireDeletable(branchID string, allowChildren bool) error {
 	ctx := context.Background()
 	branch, err := s.GetBranchByID(branchID)
 	if err != nil {
@@ -590,8 +601,10 @@ func (s *BranchService) RequireDeletable(branchID string) error {
 		return errors.New("cannot delete main branch")
 	}
 
-	if err := s.requireNoChildren(ctx, branch); err != nil {
-		return err
+	if !allowChildren {
+		if err := s.requireNoChildren(ctx, branch); err != nil {
+			return err
+		}
 	}
 
 	if s.deleteGuard != nil {

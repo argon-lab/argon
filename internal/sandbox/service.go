@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	branchwal "github.com/argon-lab/argon/v2/internal/branch/wal"
@@ -279,6 +280,18 @@ func (s *Service) discard(ctx context.Context, branchID string, expiredBefore *t
 		return fmt.Errorf("sandbox not found: %w", branchwal.NotFound(err))
 	}
 	if err := s.branches.RequireDeletable(branchID); err != nil {
+		if expiredBefore != nil && errors.Is(err, branchwal.ErrBranchHasChildren) {
+			// The branch stays for its children; its database and
+			// credential are what the TTL promised to reclaim. A pin
+			// still protects it, whatever else it has.
+			if err := s.branches.RequireReclaimable(branchID); err != nil {
+				return branchwal.NotFound(err)
+			}
+			if err := s.reclaim(ctx, branch, *expiredBefore); err != nil {
+				return err
+			}
+			return errKeptForChildren
+		}
 		return branchwal.NotFound(err)
 	}
 	if branch.IsLive() || branch.SandboxUsername != "" {
@@ -300,10 +313,40 @@ func (s *Service) discard(ctx context.Context, branchID string, expiredBefore *t
 	return s.branches.DeleteBranchByID(branch.ID)
 }
 
-// SkippedSandbox identifies an expired sandbox and why it could not be reaped.
+// errKeptForChildren is what discard returns for an expired sandbox that
+// was reclaimed but whose branch record stays for its children.
+var errKeptForChildren = errors.New("reclaimed, branch kept for its children")
+
+// reclaim releases an expired sandbox's physical database and revokes its
+// credential without deleting the branch. A sandbox without a credential
+// that an earlier sweep released has nothing left. One with a credential is
+// always revoked again: SandboxRevoking only says revocation began, and
+// dropping an absent user is a no-op, so a failed dropUser is retried.
+func (s *Service) reclaim(ctx context.Context, branch *wal.Branch, before time.Time) error {
+	if !branch.IsLive() && branch.PhysicalDB == "" && branch.SandboxUsername == "" {
+		return nil
+	}
+	var err error
+	if branch.SandboxUsername != "" {
+		err = s.checkout.ReclaimExpired(ctx, branch.ID, before)
+	} else {
+		err = s.checkout.Discard(ctx, branch.ID)
+	}
+	if err != nil {
+		if _, getErr := s.branches.GetBranchByID(branch.ID); errors.Is(getErr, mongo.ErrNoDocuments) {
+			err = branchwal.ErrBranchNotFound
+		}
+		return fmt.Errorf("failed to release the sandbox: %w", branchwal.NotFound(err))
+	}
+	return nil
+}
+
+// SkippedSandbox identifies an expired sandbox and why it could not be
+// reaped. Children names the branches that keep it.
 type SkippedSandbox struct {
-	Branch string `json:"branch"`
-	Reason string `json:"reason"`
+	Branch   string   `json:"branch"`
+	Reason   string   `json:"reason"`
+	Children []string `json:"children,omitempty"`
 }
 
 // SweepReport summarizes one reaping pass.
@@ -312,8 +355,10 @@ type SweepReport struct {
 	Skipped []SkippedSandbox `json:"skipped"`
 }
 
-// Sweep discards every expired sandbox in a project. Expired sandboxes
-// with live children are skipped loudly — children pin their parents.
+// Sweep discards every expired sandbox in a project. An expired sandbox
+// with live children cannot be deleted, because children pin their parents.
+// Its database and credential are still released, and it is reported as
+// skipped with the children's names; a later sweep reports it again.
 func (s *Service) Sweep(ctx context.Context, projectID string) (*SweepReport, error) {
 	branches, err := s.branches.ListBranches(projectID)
 	if err != nil {
@@ -326,13 +371,37 @@ func (s *Service) Sweep(ctx context.Context, projectID string) (*SweepReport, er
 		if !branch.IsExpired(now) {
 			continue
 		}
-		if err := s.discard(ctx, branch.ID, &now); err != nil {
+		if err := s.discard(ctx, branch.ID, &now); errors.Is(err, errKeptForChildren) {
+			// Listed now, not from the snapshot: a child may have been
+			// forked since the sweep began.
+			names := s.childNames(projectID, branch.ID)
+			reason := "expired: database and credential released, branch kept because it has child branches"
+			if len(names) > 0 {
+				reason += ": " + strings.Join(names, ", ")
+			}
+			report.Skipped = append(report.Skipped, SkippedSandbox{Branch: branch.Name, Reason: reason, Children: names})
+			continue
+		} else if err != nil {
 			report.Skipped = append(report.Skipped, SkippedSandbox{Branch: branch.Name, Reason: err.Error()})
 			continue
 		}
 		report.Reaped = append(report.Reaped, branch.Name)
 	}
 	return report, nil
+}
+
+func (s *Service) childNames(projectID, parentID string) []string {
+	branches, err := s.branches.ListBranches(projectID)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, b := range branches {
+		if b.ParentID == parentID {
+			names = append(names, b.Name)
+		}
+	}
+	return names
 }
 
 // ListSandboxes returns a project's live sandbox branches (TTL-stamped).
