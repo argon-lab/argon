@@ -8,8 +8,8 @@ import (
 
 var projectsCmd = &cobra.Command{
 	Use:   "projects",
-	Short: "Create and list projects",
-	Long:  `Create and list Argon projects. Each project starts with a main branch.`,
+	Short: "Create, list and delete projects",
+	Long:  `Create, list and delete Argon projects. Each project starts with a main branch.`,
 }
 
 var projectsCreateCmd = &cobra.Command{
@@ -81,10 +81,41 @@ var projectsListCmd = &cobra.Command{
 	},
 }
 
+var projectsDeleteCmd = &cobra.Command{
+	Use:   "delete <project-name>",
+	Short: "Delete a project and its branches",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		services, err := newCommandServices(cmd)
+		if err != nil {
+			return fmt.Errorf("failed to connect to system: %w", err)
+		}
+		project, err := services.Projects.GetProjectByName(args[0])
+		if err != nil {
+			return fmt.Errorf("cannot open project %q: %w", args[0], err)
+		}
+		// Like source detach, deletion is confirmed with --yes rather than
+		// a prompt, so scripts and --output json never wait on stdin.
+		if confirmed, _ := cmd.Flags().GetBool("yes"); !confirmed {
+			return fmt.Errorf("pass --yes to confirm deleting project %q", project.Name)
+		}
+		if err := services.Projects.DeleteProject(project.ID); err != nil {
+			return fmt.Errorf("failed to delete project %q: %w", project.Name, err)
+		}
+		if jsonOutput(cmd) {
+			return writeJSON(cmd, map[string]any{"deleted": project.Name})
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Deleted project %q\n", project.Name)
+		return nil
+	},
+}
+
 func init() {
 	// Add subcommands
 	projectsCmd.AddCommand(projectsCreateCmd)
 	projectsCmd.AddCommand(projectsListCmd)
+	projectsDeleteCmd.Flags().Bool("yes", false, "Confirm permanent project deletion")
+	projectsCmd.AddCommand(projectsDeleteCmd)
 
 	// Add to root command
 	rootCmd.AddCommand(projectsCmd)
