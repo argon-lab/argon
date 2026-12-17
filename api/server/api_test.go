@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -90,7 +91,15 @@ func TestAPI_ControlPlaneFlow(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = client.Disconnect(context.Background()) }()
 	agentDB := client.Database(dbFromURI(connStr))
-	_, err = agentDB.Collection("notes").InsertOne(context.Background(), bson.M{"_id": "n1", "text": "from-agent"})
+	decimal, err := primitive.ParseDecimal128("1.10")
+	require.NoError(t, err)
+	typed := bson.M{
+		"_id": "n1", "text": "from-agent", "string_decimal": "1.10",
+		"oid": primitive.NewObjectID(), "decimal": decimal,
+		"long": int64(9007199254740993), "date": primitive.DateTime(1767225600000),
+		"bin": primitive.Binary{Subtype: 0, Data: []byte{1, 2, 3}},
+	}
+	_, err = agentDB.Collection("notes").InsertOne(context.Background(), typed)
 	require.NoError(t, err)
 
 	// The supervised ingester captures it (poll the branch head).
@@ -115,6 +124,33 @@ func TestAPI_ControlPlaneFlow(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	changes := resp["changes"].([]interface{})
 	require.Len(t, changes, 1)
+	assert.Equal(t, "1.10", changes[0].(map[string]any)["document"].(map[string]any)["decimal"])
+
+	prefix := "/api/v1/projects/api-test/branches/agent-1"
+	for _, path := range []string{"/diff?format=ejson", "/time-travel/query?collection=notes&format=ejson"} {
+		t.Run(path, func(t *testing.T) {
+			code, raw := doRaw(t, router, http.MethodGet, prefix+path, nil)
+			require.Equal(t, http.StatusOK, code)
+			var docs []json.RawMessage
+			if value := raw["changes"]; value != nil {
+				var changes []struct{ Document json.RawMessage }
+				require.NoError(t, json.Unmarshal(value, &changes))
+				require.Len(t, changes, 1)
+				docs = []json.RawMessage{changes[0].Document}
+			} else {
+				require.NoError(t, json.Unmarshal(raw["documents"], &docs))
+			}
+			require.Len(t, docs, 1)
+			var decoded bson.M
+			require.NoError(t, bson.UnmarshalExtJSON(docs[0], true, &decoded))
+			assert.Equal(t, typed, decoded)
+		})
+	}
+	code, raw := doRaw(t, router, http.MethodGet, prefix+"/time-travel/query?collection=notes&skip=1&format=ejson", nil)
+	require.Equal(t, http.StatusOK, code)
+	assert.JSONEq(t, "[]", string(raw["documents"]))
+	code, _ = doRaw(t, router, http.MethodGet, prefix+"/diff?format=bogus", nil)
+	assert.Equal(t, http.StatusBadRequest, code)
 
 	code, resp = do(t, router, "POST", "/api/v1/projects/api-test/branches/agent-1/merge-preview", nil)
 	require.Equal(t, http.StatusCreated, code)
@@ -183,6 +219,18 @@ func TestAPI_ControlPlaneFlow(t *testing.T) {
 	code, resp = do(t, router, "GET", "/api/v1/projects/api-test/branches/agent-1", nil)
 	require.Equal(t, http.StatusNotFound, code)
 	assert.Contains(t, resp["error"], "not found")
+
+	// Refusing to delete a branch with active children returns 409 and names the children.
+	code, _ = do(t, router, "POST", "/api/v1/projects/api-test/branches", map[string]any{"name": "parent-b", "from": "main"})
+	require.Equal(t, http.StatusCreated, code)
+	code, _ = do(t, router, "POST", "/api/v1/projects/api-test/branches", map[string]any{"name": "child-a", "from": "parent-b"})
+	require.Equal(t, http.StatusCreated, code)
+	code, _ = do(t, router, "POST", "/api/v1/projects/api-test/branches", map[string]any{"name": "child-b", "from": "parent-b"})
+	require.Equal(t, http.StatusCreated, code)
+	code, resp = do(t, router, "DELETE", "/api/v1/projects/api-test/branches/parent-b", nil)
+	require.Equal(t, http.StatusConflict, code)
+	assert.Contains(t, resp["error"], "child-a")
+	assert.Contains(t, resp["error"], "child-b")
 }
 
 func TestAPI_PinFlow(t *testing.T) {
@@ -723,4 +771,85 @@ func TestPinBranchRejectsBlankName(t *testing.T) {
 	code, resp = do(t, router, "POST", "/api/v1/projects/blankpin/pins/v1/branches", map[string]string{"name": "  "})
 	require.Equal(t, http.StatusBadRequest, code, "%v", resp)
 	require.Contains(t, resp["error"], "branch name must not be empty")
+}
+
+// Use the same stored values for diff and time travel. Test the pointer and
+// literal keys in separate reads so a bad pointer cannot mask lost markers.
+func TestAPI_CanonicalDocumentPaths(t *testing.T) {
+	db := "argon_api_ejson_" + primitive.NewObjectID().Hex()
+	services, err := walcli.NewServicesAt("mongodb://localhost:27017", db)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = services.Client.Database(db).Drop(context.Background())
+		_ = services.Client.Disconnect(context.Background())
+	})
+	router := NewRouter(services)
+	t.Cleanup(router.Shutdown)
+	project, err := services.Projects.CreateProject("ejson")
+	require.NoError(t, err)
+	main, err := services.Branches.GetBranch(project.ID, "main")
+	require.NoError(t, err)
+	_, err = services.Branches.CreateBranch(project.ID, "work", main.ID)
+	require.NoError(t, err)
+	writer, err := services.WriterFor(project.Name, "work")
+	require.NoError(t, err)
+	prefix := "/api/v1/projects/ejson/branches/work"
+
+	t.Run("literal keys", func(t *testing.T) {
+		oid := primitive.NewObjectID()
+		_, err := writer.Put(t.Context(), "docs", bson.M{
+			"_id": "one", "actual": oid,
+			"literal": bson.M{"$oid": oid.Hex()},
+			"a.b":     bson.A{bson.M{"$date": "literal"}},
+		})
+		require.NoError(t, err)
+		code, diff := doRaw(t, router, http.MethodGet, prefix+"/diff?format=ejson", nil)
+		require.Equal(t, http.StatusOK, code)
+		var changes []struct {
+			Document json.RawMessage
+			Paths    []string `json:"literal_dollar_paths"`
+		}
+		require.NoError(t, json.Unmarshal(diff["changes"], &changes))
+		require.Len(t, changes, 1)
+		assert.ElementsMatch(t, []string{`document.literal`, `document.a\.b.0`}, changes[0].Paths)
+
+		code, query := doRaw(t, router, http.MethodGet, prefix+"/time-travel/query?collection=docs&format=ejson", nil)
+		require.Equal(t, http.StatusOK, code)
+		var docs []json.RawMessage
+		require.NoError(t, json.Unmarshal(query["documents"], &docs))
+		require.Len(t, docs, 1)
+		assert.JSONEq(t, string(changes[0].Document), string(docs[0]))
+		var paths []string
+		require.NoError(t, json.Unmarshal(query["literal_dollar_paths"], &paths))
+		assert.ElementsMatch(t, []string{`documents.0.literal`, `documents.0.a\.b.0`}, paths)
+	})
+
+	t.Run("DBPointer namespace", func(t *testing.T) {
+		want := primitive.DBPointer{DB: `test"db\collection`, Pointer: primitive.NewObjectID()}
+		_, err := writer.Put(t.Context(), "pointers", bson.M{"_id": "one", "pointer": want})
+		require.NoError(t, err)
+		code, query := doRaw(t, router, http.MethodGet, prefix+"/time-travel/query?collection=pointers&format=ejson", nil)
+		require.Equal(t, http.StatusOK, code)
+		var docs []json.RawMessage
+		require.NoError(t, json.Unmarshal(query["documents"], &docs))
+		require.Len(t, docs, 1)
+		var decoded bson.M
+		require.NoError(t, bson.UnmarshalExtJSON(docs[0], true, &decoded))
+		assert.Equal(t, want, decoded["pointer"])
+		assert.NotContains(t, query, "literal_dollar_paths", "type wrappers aren't literal documents")
+	})
+
+	t.Run("format and resource errors", func(t *testing.T) {
+		for _, route := range []string{"/diff", "/time-travel/query"} {
+			missing := "/api/v1/projects/ejson/branches/missing" + route
+			for _, format := range []string{"ejson", "bogus"} {
+				status, body := do(t, router, http.MethodGet, missing+"?format="+format, nil)
+				assert.Equal(t, http.StatusNotFound, status)
+				assert.NotEmpty(t, body["error"])
+			}
+			status, body := do(t, router, http.MethodGet, prefix+route+"?format=bogus", nil)
+			assert.Equal(t, http.StatusBadRequest, status)
+			assert.Contains(t, body["error"], "invalid format")
+		}
+	})
 }

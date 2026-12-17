@@ -379,7 +379,10 @@ function Diff({ project, branch }: { project: string; branch: string }) {
                   {ch.delete ? "delete" : "put"}
                 </span>{" "}
                 <span className="text-brand-text-darker">
-                  {ch.collection}/{ch.document_id}
+                  {ch.collection}/
+                  {typeof ch.document_id === "string"
+                    ? ch.document_id
+                    : JSON.stringify(ch.document_id)}
                 </span>
               </p>
             ))}

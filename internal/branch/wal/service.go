@@ -34,10 +34,6 @@ type BranchService struct {
 
 var ErrBranchChanged = errors.New("branch changed concurrently; reload and retry")
 
-// ErrHasChildren reports that a branch cannot be deleted because other
-// branches were forked from it.
-var ErrHasChildren = errors.New("cannot delete branch with active children")
-
 // ErrBranchNotFound reports that no live branch has the ID or name asked for.
 var ErrBranchNotFound = wal.ErrBranchNotFound
 
@@ -57,6 +53,12 @@ func NotFound(err error) error { return notFound(err) }
 
 // ErrBranchExists reports that the project already has a branch of that name.
 var ErrBranchExists = errors.New("branch already exists")
+
+// ErrBranchHasChildren reports that a branch cannot be deleted because active
+// child branches still depend on it.
+var ErrBranchHasChildren = errors.New("cannot delete branch with active children")
+
+const maxListedChildren = 5
 
 // ErrBranchNameEmpty reports a branch name that is blank after trimming.
 var ErrBranchNameEmpty = errors.New("branch name must not be empty")
@@ -615,18 +617,63 @@ func (s *BranchService) requireDeletable(branchID string, allowChildren bool) er
 }
 
 func (s *BranchService) requireNoChildren(ctx context.Context, branch *wal.Branch) error {
-	childCount, err := s.collection.CountDocuments(ctx, bson.M{
+	filter := bson.M{
 		"project_id": branch.ProjectID,
 		"parent_id":  branch.ID,
 		"is_deleted": false,
-	})
+	}
+	opts := options.Find().
+		SetProjection(bson.M{"name": 1}).
+		SetSort(bson.D{{Key: "name", Value: 1}}).
+		SetLimit(maxListedChildren + 1)
+	cursor, err := s.collection.Find(ctx, filter, opts)
 	if err != nil {
 		return err
 	}
-	if childCount > 0 {
-		return ErrHasChildren
+	defer func() { _ = cursor.Close(ctx) }()
+
+	var children []struct {
+		Name string `bson:"name"`
 	}
-	return nil
+	if err := cursor.All(ctx, &children); err != nil {
+		return err
+	}
+	if len(children) == 0 {
+		return nil
+	}
+
+	limit := len(children)
+	if limit > maxListedChildren {
+		limit = maxListedChildren
+	}
+	names := make([]string, limit)
+	for i := 0; i < limit; i++ {
+		names[i] = children[i].Name
+	}
+
+	extra := 0
+	if len(children) > maxListedChildren {
+		total, err := s.collection.CountDocuments(ctx, filter)
+		if err != nil {
+			return err
+		}
+		if int(total) > maxListedChildren {
+			extra = int(total) - maxListedChildren
+		}
+	}
+
+	return formatActiveChildrenError(names, extra)
+}
+
+func formatActiveChildrenError(childNames []string, extra int) error {
+	if len(childNames) == 0 {
+		return ErrBranchHasChildren
+	}
+	listed := strings.Join(childNames, ", ")
+	if extra > 0 {
+		return fmt.Errorf("%w: %s, and %d more", ErrBranchHasChildren, listed, extra)
+	}
+	return fmt.Errorf("%w: %s", ErrBranchHasChildren, listed)
 }
 
 // UpdateBranchHead advances the head LSN of a branch. $max keeps the head

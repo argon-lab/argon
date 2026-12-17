@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "source": "web/",
-  "source_sha256": "fe7e78fe6d3b03f0c31320ae52cc22f0dba3a80177fe6d34c8c392d6225cf01d",
+  "source_sha256": "183e740e14f518f724adadbce1ecbbe6a7dc553465ebe8ffc657b0df7fe3e38a",
   "source_file_count": 25,
   "source_hash_algorithm": "sha256 of sorted UTF-8 relative path + NUL + file bytes + NUL; excludes node_modules, dist, .git, .env*, .DS_Store",
   "package_lock_sha256": "802ab6e110f46d872fa60fec2d96ca9c186991fc5561f8b202a933a0e2f4aac8",
   "assets_sha256": {
-    "assets/index-BQpn20St.js": "9ddba59b774844ef81ec40ed4ad5cdeab829b7e33172525336c4ed212e0dbad9",
+    "assets/index-6uRww12b.js": "74de431619eb01598145c6c5785b2b5aa5ef7ab8c6671a1840df8d47b3a28235",
     "assets/index-SUQB82CC.css": "d968c8c5a2b08ff7453b6fec0459b87311e4b1e5ff4cafd2573a257fff740ec6",
-    "index.html": "9ee426ce46b2363d02405892480534a4c6f48ff1db1e74240df8094c04593aaf"
+    "index.html": "0223ae082d6d410766c8f13d9f2adc35040904d04161321720428e9c27d6a6bb"
   }
 }

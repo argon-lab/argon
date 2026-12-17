@@ -6,7 +6,9 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/argon-lab/argon/v2/pkg/walcli"
 	"github.com/spf13/cobra"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 var timeTravelCmd = &cobra.Command{
@@ -77,6 +79,10 @@ var timeTravelQueryCmd = &cobra.Command{
 	Use:   "query",
 	Short: "Query database state at a specific point in time",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		canonical, err := wantsExtendedJSON(cmd)
+		if err != nil {
+			return err
+		}
 		projectName, _ := cmd.Flags().GetString("project")
 		branchName, _ := cmd.Flags().GetString("branch")
 		lsn, _ := cmd.Flags().GetInt64("lsn")
@@ -127,11 +133,23 @@ var timeTravelQueryCmd = &cobra.Command{
 			page := ids[skip : skip+min(limit, total-skip)]
 
 			if jsonOutput(cmd) {
-				documents := make(map[string]any, len(page))
+				documents := make(map[string]bson.M, len(page))
 				for _, id := range page {
 					documents[id] = state[id]
 				}
-				return writeJSON(cmd, map[string]any{"lsn": lsn, "collection": collection, "total": total, "documents": documents})
+				response := map[string]any{"lsn": lsn, "collection": collection, "total": total, "documents": documents}
+				if canonical {
+					var paths []string
+					encoded, err := encodeTimeTravelDocuments(documents, &paths, "documents")
+					if err != nil {
+						return err
+					}
+					response["documents"] = encoded
+					if len(paths) > 0 {
+						response["literal_dollar_paths"] = paths
+					}
+				}
+				return writeJSON(cmd, response)
 			}
 			// Keep stdout usable as a stream of JSON documents.
 			if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "LSN %d: showing %d of %d documents\n", lsn, len(page), total); err != nil {
@@ -151,7 +169,23 @@ var timeTravelQueryCmd = &cobra.Command{
 				return err
 			}
 			if jsonOutput(cmd) {
-				return writeJSON(cmd, map[string]any{"lsn": lsn, "collections": state})
+				response := map[string]any{"lsn": lsn, "collections": state}
+				if canonical {
+					collections := make(map[string]map[string]json.RawMessage, len(state))
+					var paths []string
+					for _, name := range slices.Sorted(maps.Keys(state)) {
+						encoded, err := encodeTimeTravelDocuments(state[name], &paths, "collections", name)
+						if err != nil {
+							return fmt.Errorf("collection %q: %w", name, err)
+						}
+						collections[name] = encoded
+					}
+					response["collections"] = collections
+					if len(paths) > 0 {
+						response["literal_dollar_paths"] = paths
+					}
+				}
+				return writeJSON(cmd, response)
 			}
 			if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "LSN %d\n", lsn); err != nil {
 				return err
@@ -165,6 +199,19 @@ var timeTravelQueryCmd = &cobra.Command{
 
 		return nil
 	},
+}
+
+func encodeTimeTravelDocuments(documents map[string]bson.M, paths *[]string, path ...string) (map[string]json.RawMessage, error) {
+	out := make(map[string]json.RawMessage, len(documents))
+	for _, id := range slices.Sorted(maps.Keys(documents)) {
+		encoded, markers, err := walcli.CanonicalDocumentJSON(documents[id], append(path, id)...)
+		if err != nil {
+			return nil, fmt.Errorf("document %q: %w", id, err)
+		}
+		out[id] = encoded
+		*paths = append(*paths, markers...)
+	}
+	return out, nil
 }
 
 func init() {

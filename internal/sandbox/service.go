@@ -280,7 +280,7 @@ func (s *Service) discard(ctx context.Context, branchID string, expiredBefore *t
 		return fmt.Errorf("sandbox not found: %w", branchwal.NotFound(err))
 	}
 	if err := s.branches.RequireDeletable(branchID); err != nil {
-		if expiredBefore != nil && errors.Is(err, branchwal.ErrHasChildren) {
+		if expiredBefore != nil && errors.Is(err, branchwal.ErrBranchHasChildren) {
 			// The branch stays for its children; its database and
 			// credential are what the TTL promised to reclaim. A pin
 			// still protects it, whatever else it has.

@@ -13,6 +13,12 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- Document output from REST diff and time travel accepts `?format=ejson`.
+  The CLI equivalents and `undo --dry-run` accept `--output json --extended-json`.
+  Canonical Extended JSON preserves BSON types and 64-bit integers; the
+  console uses it, while the existing plain JSON remains the public default.
+  ([#283](https://github.com/argon-lab/argon/issues/283))
+
 - The console's branch page now lists the branch's snapshots (LSN, collection,
   document count, size and creation time, newest first) and refreshes the list
   after you create one.
@@ -59,6 +65,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- Refusing to delete a branch with active children now lists up to five active
+  child branch names sorted by name (with `and N more` when more exist),
+  formatted as `cannot delete branch with active children: child-a, child-b`,
+  while still matching `ErrBranchHasChildren`.
+  ([#276](https://github.com/argon-lab/argon/issues/276))
 - REST API and CLI JSON responses now return `[]` instead of `null` for empty
   lists (`entries`, `plans`, `snapshots`, `changes`, `conflicts`,
   `index_notes`, `projects`, `branches`, and `pins`; plus `sandboxes` in CLI
