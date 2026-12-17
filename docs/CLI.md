@@ -17,6 +17,7 @@ Tables and messages show timestamps in UTC using RFC 3339, for example
 ```
 argon projects create <name>                   project + main branch
 argon projects list
+argon projects delete <name> --yes            permanently remove a project
 argon branches create <name> -p P [--from B]   a pointer; copies no documents
 argon branches list   -p P
 argon branches delete <name> -p P              refused for main, branches with
@@ -479,6 +480,18 @@ argon merge preview -p P -b B --output json  # {"plan": {"id": ...}}
 argon gc -p P --dry-run --output json             # {"dry_run": ..., "branches": [...], "entries_removed": ...}
 argon restore preview -p P -b B --lsn N --output json  # {"branch": ..., "target_lsn": ...}
 ```
+
+To remove a disposable project, use `argon projects delete <name> --yes`.
+Release checked-out branches, discard sandboxes, delete pins and detach a
+followed source before retrying a refused deletion. The refusal names the
+blockers and does not delete any branches. A successful deletion frees the
+project name. A storage failure during deletion is reported; some branches
+may already have been removed, so inspect the error before retrying.
+With `--output json`, success returns `{"deleted":"<name>"}`.
+
+The matching REST request is `DELETE /api/v1/projects/:project`. It returns
+204 on success, 404 for an unknown project, and 409 for live resources.
+It is unavailable in read-only mode and on the hosted demo.
 
 `sandbox sweep --output json` returns two arrays. `reaped` lists the names of
 discarded sandboxes. Each entry in `skipped` gives the branch and the reason

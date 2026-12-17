@@ -13,6 +13,15 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- Projects can be deleted with `argon projects delete <name> --yes` or
+  `DELETE /api/v1/projects/:project`. Deletion is refused, before any branch is
+  removed, while a branch is checked out, has a sandbox, follows a source, or a pin
+  exists; the refusal names every blocker (409 on REST). Branches are deleted
+  children first, errors during deletion are reported instead of ignored, and a
+  successful deletion frees the project name. The route is unavailable in
+  read-only mode and on the hosted demo.
+  ([#281](https://github.com/argon-lab/argon/issues/281))
+
 - Document output from REST diff and time travel accepts `?format=ejson`.
   The CLI equivalents and `undo --dry-run` accept `--output json --extended-json`.
   Canonical Extended JSON preserves BSON types and 64-bit integers; the

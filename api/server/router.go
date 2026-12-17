@@ -117,6 +117,7 @@ func NewRouterWith(services *walcli.Services, opts Options) *Router {
 
 		v1.GET("/projects", r.listProjects)
 		v1.POST("/projects", r.createProject)
+		v1.DELETE("/projects/:project", r.deleteProject)
 
 		v1.GET("/projects/:project/branches", r.listBranches)
 		v1.POST("/projects/:project/branches", r.createBranch)
@@ -334,6 +335,27 @@ func (r *Router) createProject(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, project)
+}
+
+func (r *Router) deleteProject(c *gin.Context) {
+	if r.opts.DemoMode {
+		abortErr(c, http.StatusForbidden, errors.New("the demo reclaims projects after the session expires"))
+		return
+	}
+	project, err := r.services.Projects.GetProjectByName(c.Param("project"))
+	if err == nil {
+		err = r.services.Projects.DeleteProject(project.ID)
+	}
+	switch {
+	case err == nil:
+		c.Status(http.StatusNoContent)
+	case errors.Is(err, walcli.ErrProjectNotFound):
+		abortErr(c, http.StatusNotFound, err)
+	case errors.Is(err, walcli.ErrProjectDeleteBlocked):
+		abortErr(c, http.StatusConflict, err)
+	default:
+		abortErr(c, http.StatusInternalServerError, err)
+	}
 }
 
 // --- branches ---

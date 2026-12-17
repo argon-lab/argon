@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
+	"sort"
 	"strings"
 	"time"
 
 	branchwal "github.com/argon-lab/argon/v2/internal/branch/wal"
+	"github.com/argon-lab/argon/v2/internal/pin"
 	"github.com/argon-lab/argon/v2/internal/wal"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -241,57 +242,140 @@ func (s *ProjectService) ListProjectsContext(ctx context.Context) ([]*wal.Projec
 	return projects, nil
 }
 
-// DeleteProject deletes a project and all its branches
+// ErrProjectDeleteBlocked reports live resources that must be removed first.
+var ErrProjectDeleteBlocked = errors.New("project has resources that prevent deletion")
+
+// DeleteProject checks all known blockers before modifying the project. A
+// storage failure during deletion is returned rather than hiding partial work.
 func (s *ProjectService) DeleteProject(projectID string) error {
 	ctx := context.Background()
-
-	// Get project
 	project, err := s.GetProject(projectID)
 	if err != nil {
 		return err
 	}
-
-	// Get all branches
 	branches, err := s.branches.ListBranches(projectID)
 	if err != nil {
 		return err
 	}
+	pins, err := pin.ListProject(ctx, s.db, projectID)
+	if err != nil {
+		return fmt.Errorf("list project pins: %w", err)
+	}
 
-	// Delete all branches except main
-	for _, branch := range branches {
-		if branch.SandboxUsername != "" {
-			return fmt.Errorf("discard sandbox %q before deleting its project", branch.Name)
+	if blockers := projectDeleteBlockers(branches, pins); len(blockers) > 0 {
+		return blockedProjectDelete(blockers)
+	}
+
+	order, err := projectBranchDeleteOrder(branches)
+	if err != nil {
+		return err
+	}
+	for _, branch := range order {
+		if err := s.branches.DeleteForProject(branch.ID); err != nil {
+			// A checkout, sandbox, follower, pin or fork that raced the
+			// preflight is a refusal, not a storage failure.
+			if errors.Is(err, branchwal.ErrBranchDeleteBlocked) || errors.Is(err, branchwal.ErrBranchHasChildren) ||
+				errors.Is(err, pin.ErrBranchPinned) {
+				return fmt.Errorf("%w: delete branch %q from project %q: %w", ErrProjectDeleteBlocked, branch.Name, project.Name, err)
+			}
+			return fmt.Errorf("delete branch %q from project %q: %w", branch.Name, project.Name, err)
 		}
 	}
+
+	// A pin can be created on a branch after that branch passed its pin
+	// check, because creating a pin does not write the branch. Refuse to
+	// remove the project while such a pin exists, so it is not orphaned.
+	pins, err = pin.ListProject(ctx, s.db, projectID)
+	if err != nil {
+		return fmt.Errorf("list project pins: %w", err)
+	}
+	if len(pins) > 0 {
+		blockers := make([]string, 0, len(pins))
+		for _, pinned := range pins {
+			blockers = append(blockers, fmt.Sprintf("delete pin %q", pinned.Name))
+		}
+		return blockedProjectDelete(blockers)
+	}
+
+	// Keep the catalog removal and audit entry together. A failure leaves
+	// the record available for a retry, even if its branches are gone.
+	_, err = s.wal.WithTransaction(ctx, func(sc mongo.SessionContext) (interface{}, error) {
+		deleted, err := s.collection.DeleteOne(sc, bson.M{"_id": projectID})
+		if err != nil {
+			return nil, err
+		}
+		if deleted.DeletedCount == 0 {
+			return nil, wal.ErrProjectNotFound
+		}
+		return s.wal.AppendContext(sc, &wal.Entry{
+			ProjectID: projectID,
+			Operation: wal.OpDeleteProject,
+			Metadata:  map[string]interface{}{"project_name": project.Name},
+		})
+	})
+	return err
+}
+
+// projectBranchDeleteOrder orders children before parents, independent of
+// catalog order. Invalid cycles are reported before the first deletion.
+func projectBranchDeleteOrder(branches []*wal.Branch) ([]*wal.Branch, error) {
+	children := make(map[string][]*wal.Branch, len(branches))
 	for _, branch := range branches {
-		if branch.Name != "main" {
-			if err := s.branches.DeleteBranch(projectID, branch.Name); err != nil {
-				// Log error but continue
-				fmt.Fprintf(os.Stderr, "Failed to delete branch %s: %v\n", branch.Name, err)
+		children[branch.ParentID] = append(children[branch.ParentID], branch)
+	}
+	visiting := make(map[string]bool, len(branches))
+	done := make(map[string]bool, len(branches))
+	order := make([]*wal.Branch, 0, len(branches))
+	var visit func(*wal.Branch) error
+	visit = func(branch *wal.Branch) error {
+		if done[branch.ID] {
+			return nil
+		}
+		if visiting[branch.ID] {
+			return fmt.Errorf("cannot delete project: branch ancestry contains a cycle at %q", branch.Name)
+		}
+		visiting[branch.ID] = true
+		for _, child := range children[branch.ID] {
+			if err := visit(child); err != nil {
+				return err
 			}
 		}
+		delete(visiting, branch.ID)
+		done[branch.ID] = true
+		order = append(order, branch)
+		return nil
 	}
-
-	// Create WAL entry for project deletion
-	entry := &wal.Entry{
-		ProjectID: projectID,
-		Operation: wal.OpDeleteProject,
-		Metadata: map[string]interface{}{
-			"project_name": project.Name,
-		},
+	for _, branch := range branches {
+		if err := visit(branch); err != nil {
+			return nil, err
+		}
 	}
+	return order, nil
+}
 
-	_, err = s.wal.Append(entry)
-	if err != nil {
-		return fmt.Errorf("failed to append WAL entry: %w", err)
+// projectDeleteBlockers names every live resource that must be removed
+// before the project can be deleted. A branch can carry more than one.
+func projectDeleteBlockers(branches []*wal.Branch, pins []*pin.Pin) []string {
+	var blockers []string
+	for _, branch := range branches {
+		if branch.IsFollower() {
+			blockers = append(blockers, fmt.Sprintf("detach branch %q from source %q", branch.Name, branch.Follows))
+		}
+		if branch.SandboxUsername != "" {
+			blockers = append(blockers, fmt.Sprintf("discard sandbox %q", branch.Name))
+		}
+		if branch.IsLive() || branch.PhysicalDB != "" {
+			blockers = append(blockers, fmt.Sprintf("release checked-out branch %q", branch.Name))
+		}
 	}
-
-	// Force delete main branch (special case for project deletion)
-	if err := s.branches.ForceDeleteBranch(projectID, "main"); err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to delete main branch: %v\n", err)
+	for _, pinned := range pins {
+		blockers = append(blockers, fmt.Sprintf("delete pin %q", pinned.Name))
 	}
+	sort.Strings(blockers)
+	return blockers
+}
 
-	// Delete project record
-	_, err = s.collection.DeleteOne(ctx, bson.M{"_id": projectID})
-	return err
+func blockedProjectDelete(blockers []string) error {
+	sort.Strings(blockers)
+	return fmt.Errorf("%w: %s", ErrProjectDeleteBlocked, strings.Join(blockers, "; "))
 }

@@ -306,6 +306,7 @@ through the MongoDB connection strings it returns.
 ```
 POST   /api/v1/projects                                {name}
 GET    /api/v1/projects
+DELETE /api/v1/projects/:p                             204; 409 while branches are checked out, sandboxes, pins or followers
 GET    /api/v1/projects/:p/branches
 POST   /api/v1/projects/:p/branches                    {name, from}
 GET    /api/v1/projects/:p/branches/:b

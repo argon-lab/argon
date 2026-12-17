@@ -21,8 +21,9 @@ type BranchService struct {
 	wal        *wal.Service
 
 	// onDelete runs after a branch is successfully soft-deleted through
-	// DeleteBranch (never after ForceDeleteBranch: force-deleted branches
-	// may still anchor descendants' history). Used to reclaim snapshots
+	// DeleteBranch, DeleteBranchByID, DeleteForProject or ForceDeleteBranch.
+	// Each of them refuses a branch that still has children, so a deleted
+	// branch never anchors a descendant's history. Used to reclaim snapshots
 	// without this package depending on the snapshot package.
 	onDelete func(branchID string)
 
@@ -516,7 +517,7 @@ func (s *BranchService) DeleteBranch(projectID, name string) error {
 	if err != nil {
 		return err
 	}
-	return s.deleteBranch(branch)
+	return s.deleteBranch(branch, false)
 }
 
 // DeleteBranchByID deletes the branch with this ID. A caller that holds a
@@ -527,16 +528,34 @@ func (s *BranchService) DeleteBranchByID(branchID string) error {
 	if err != nil {
 		return notFound(err)
 	}
-	return notFound(s.deleteBranch(branch))
+	return notFound(s.deleteBranch(branch, false))
 }
 
-func (s *BranchService) deleteBranch(branch *wal.Branch) error {
+func (s *BranchService) deleteBranch(branch *wal.Branch, deletingProject bool) error {
 	ctx := context.Background()
 	projectID := branch.ProjectID
-	if err := s.RequireDeletable(branch.ID); err != nil {
+	if deletingProject {
+		// Same fresh read and child and pin checks as RequireDeletable,
+		// but main may go with its project.
+		fresh, err := s.GetBranchByID(branch.ID)
+		if err != nil {
+			return err
+		}
+		if err := s.checkDeletable(ctx, fresh, false, true); err != nil {
+			return err
+		}
+		if fresh.IsLive() || fresh.PhysicalDB != "" || fresh.IsFollower() || fresh.SandboxUsername != "" {
+			return fmt.Errorf("%w: branch %q now has live resources; retry project deletion after clearing them",
+				ErrBranchDeleteBlocked, fresh.Name)
+		}
+		branch = fresh
+	} else if err := s.RequireDeletable(branch.ID); err != nil {
 		return err
 	}
 	if branch.SandboxUsername != "" && (!branch.SandboxRevoking || branch.PhysicalDB != "") {
+		if deletingProject {
+			return fmt.Errorf("%w: discard sandbox %q before deleting the branch", ErrBranchDeleteBlocked, branch.Name)
+		}
 		return fmt.Errorf("discard sandbox %q before deleting the branch", branch.Name)
 	}
 
@@ -551,13 +570,23 @@ func (s *BranchService) deleteBranch(branch *wal.Branch) error {
 		// Write the parent before counting children. A concurrent fork writes
 		// this same document, so a transaction retry observes either the child
 		// or the completed deletion before it can commit.
-		deleted, err := s.collection.UpdateOne(sc,
-			bson.M{"_id": branch.ID, "is_deleted": false},
-			bson.M{"$set": bson.M{"is_deleted": true}})
+		filter := bson.M{"_id": branch.ID, "is_deleted": false}
+		if deletingProject {
+			// Recheck mutable branch state in the write, not only in the
+			// project preflight. Checkout or sandbox creation may have raced it.
+			filter["state"] = bson.M{"$ne": wal.BranchStateLive}
+			for _, field := range []string{"physical_db", "follows", "sandbox_username"} {
+				filter[field] = bson.M{"$in": bson.A{nil, ""}}
+			}
+		}
+		deleted, err := s.collection.UpdateOne(sc, filter, bson.M{"$set": bson.M{"is_deleted": true}})
 		if err != nil {
 			return nil, err
 		}
 		if deleted.MatchedCount != 1 {
+			if deletingProject {
+				return nil, fmt.Errorf("%w: %w", ErrBranchDeleteBlocked, ErrBranchChanged)
+			}
 			return nil, ErrBranchNotFound
 		}
 		if err := s.requireNoChildren(sc, branch); err != nil {
@@ -596,8 +625,11 @@ func (s *BranchService) requireDeletable(branchID string, allowChildren bool) er
 		return err
 	}
 
-	// Validate it's not the main branch (unless force is specified)
-	if branch.Name == "main" {
+	return s.checkDeletable(ctx, branch, allowChildren, false)
+}
+
+func (s *BranchService) checkDeletable(ctx context.Context, branch *wal.Branch, allowChildren, allowMain bool) error {
+	if branch.Name == "main" && !allowMain {
 		return errors.New("cannot delete main branch")
 	}
 
@@ -799,43 +831,29 @@ func (s *BranchService) GetChildBranches(parentID string) ([]*wal.Branch, error)
 	return branches, nil
 }
 
-// ForceDeleteBranch deletes a branch without safety checks (for project deletion)
-func (s *BranchService) ForceDeleteBranch(projectID, name string) error {
-	ctx := context.Background()
+// ErrBranchDeleteBlocked reports that a branch delete done for its project
+// was refused because the branch has live resources or changed concurrently.
+var ErrBranchDeleteBlocked = errors.New("branch has resources that prevent deletion")
 
-	// Get branch
+// ForceDeleteBranch deletes a branch, including main, with the checks
+// project deletion uses: children, pins, sandboxes and other live resources
+// still refuse it.
+func (s *BranchService) ForceDeleteBranch(projectID, name string) error {
 	branch, err := s.GetBranch(projectID, name)
 	if err != nil {
 		return err
 	}
-	if branch.SandboxUsername != "" {
-		return fmt.Errorf("discard sandbox %q before deleting the branch", branch.Name)
-	}
+	return s.deleteBranch(branch, true)
+}
 
-	// Create WAL entry for deletion
-	entry := &wal.Entry{
-		ProjectID: projectID,
-		BranchID:  name,
-		Operation: wal.OpDeleteBranch,
-		Metadata: map[string]interface{}{
-			"branch_id": branch.ID,
-			"final_lsn": branch.HeadLSN,
-			"forced":    true,
-		},
-	}
-
-	_, err = s.wal.Append(entry)
+// DeleteForProject deletes a branch by ID, including main, while retaining
+// the usual child and pin guards. ProjectService checks all branches first.
+func (s *BranchService) DeleteForProject(branchID string) error {
+	branch, err := s.GetBranchByID(branchID)
 	if err != nil {
-		return fmt.Errorf("failed to append WAL entry: %w", err)
+		return err
 	}
-
-	// Mark as deleted
-	_, err = s.collection.UpdateOne(ctx,
-		bson.M{"_id": branch.ID},
-		bson.M{"$set": bson.M{"is_deleted": true}},
-	)
-
-	return err
+	return s.deleteBranch(branch, true)
 }
 
 // CreateBranchWithData creates a branch with specific metadata

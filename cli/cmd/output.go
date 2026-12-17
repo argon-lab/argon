@@ -52,7 +52,7 @@ func init() {
 		command.Flags().Bool("extended-json", false, "Preserve BSON types in JSON document output")
 	}
 	for _, command := range []*cobra.Command{
-		projectsCreateCmd, projectsListCmd, branchesCreateCmd, branchesListCmd, branchesDeleteCmd,
+		projectsCreateCmd, projectsListCmd, projectsDeleteCmd, branchesCreateCmd, branchesListCmd, branchesDeleteCmd,
 		sandboxCreateCmd, sandboxListCmd, sandboxDiscardCmd, sandboxKeepCmd, sandboxExtendCmd, sandboxSweepCmd,
 		pinCreateCmd, pinListCmd, pinDeleteCmd, pinBranchCmd, pinSandboxCmd,
 		diffCmd, mergePreviewCmd, mergeCheckCmd, mergeApplyCmd, mergeListCmd, undoCmd,

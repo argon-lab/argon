@@ -644,3 +644,10 @@ func (s *Services) ImportDatabase(ctx context.Context, mongoURI, databaseName, p
 
 	return s.Importer.ImportDatabase(ctx, importOpts)
 }
+
+// ErrProjectDeleteBlocked distinguishes a project with live resources from
+// a failed storage operation.
+var ErrProjectDeleteBlocked = projectwal.ErrProjectDeleteBlocked
+
+// ErrProjectNotFound reports a missing project.
+var ErrProjectNotFound = wal.ErrProjectNotFound
