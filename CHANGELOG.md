@@ -134,6 +134,12 @@ entry — a synchronization barrier, not in-proxy capture).
   [#286](https://github.com/argon-lab/argon/issues/286) made for
   `GET /api/v1/status/ingesters`.
 
+### Security
+
+- The console is now built with Vite 8.3.8, which fixes GHSA-p4f5-76q4-ffq7,
+  a vulnerability in Vite's development server when it is exposed to the
+  network. Vite only builds the console, so released binaries are not affected.
+
 ## [2.13.3] - 2026-12-02
 
 ### Security

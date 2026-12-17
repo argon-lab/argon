@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "source": "web/",
-  "source_sha256": "183e740e14f518f724adadbce1ecbbe6a7dc553465ebe8ffc657b0df7fe3e38a",
+  "source_sha256": "0c5e269d3d0e004a5f4c36697461afcd8a10d3e803437e88a857763af00e6de3",
   "source_file_count": 25,
   "source_hash_algorithm": "sha256 of sorted UTF-8 relative path + NUL + file bytes + NUL; excludes node_modules, dist, .git, .env*, .DS_Store",
-  "package_lock_sha256": "802ab6e110f46d872fa60fec2d96ca9c186991fc5561f8b202a933a0e2f4aac8",
+  "package_lock_sha256": "179754ea5ea6b63f4c6a2adc51a7e42b44f5a26fb6ba5f5b848ac87eb5b27512",
   "assets_sha256": {
     "assets/index-6uRww12b.js": "74de431619eb01598145c6c5785b2b5aa5ef7ab8c6671a1840df8d47b3a28235",
     "assets/index-SUQB82CC.css": "d968c8c5a2b08ff7453b6fec0459b87311e4b1e5ff4cafd2573a257fff740ec6",
