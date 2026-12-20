@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/argon-lab/argon/v2/pkg/walcli"
@@ -46,6 +47,10 @@ recorded the whole merge.
 
 Use "argon time-travel info" to find LSNs, and --dry-run to preview.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		canonical, err := wantsExtendedJSON(cmd)
+		if err != nil {
+			return err
+		}
 		projectName, _ := cmd.Flags().GetString("project")
 		branchName, _ := cmd.Flags().GetString("branch")
 		fromLSN, _ := cmd.Flags().GetInt64("from-lsn")
@@ -53,6 +58,9 @@ Use "argon time-travel info" to find LSNs, and --dry-run to preview.`,
 		actor, _ := cmd.Flags().GetString("actor")
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
 		mergePlan, _ := cmd.Flags().GetString("merge")
+		if canonical && !dryRun {
+			return fmt.Errorf("--extended-json is only supported with --dry-run")
+		}
 		if mergePlan != "" {
 			if fromLSN != 0 || toLSN != 0 || actor != "" || branchName != "" {
 				return fmt.Errorf("--merge selects the merge's own changes on the branch it was merged into; it cannot be combined with --branch, --from-lsn, --to-lsn or --actor")
@@ -132,7 +140,14 @@ Use "argon time-travel info" to find LSNs, and --dry-run to preview.`,
 
 		if dryRun {
 			if jsonOutput(cmd) {
-				return writeJSON(cmd, map[string]any{"dry_run": true, "plan": plan})
+				var view any = plan
+				if canonical {
+					view, err = extendedUndoPlan(plan)
+					if err != nil {
+						return err
+					}
+				}
+				return writeJSON(cmd, map[string]any{"dry_run": true, "plan": view})
 			}
 			fmt.Println("Dry run: nothing applied.")
 			return nil
@@ -148,6 +163,45 @@ Use "argon time-travel info" to find LSNs, and --dry-run to preview.`,
 		fmt.Printf("Done: %d restored, %d deleted.\n", restored, deleted)
 		return nil
 	},
+}
+
+func extendedUndoPlan(plan *undoPlan) (any, error) {
+	type compensation struct {
+		Collection         string          `json:"collection"`
+		DocumentID         string          `json:"document_id"`
+		ID                 json.RawMessage `json:"id"`
+		Restore            json.RawMessage `json:"restore"`
+		Before             json.RawMessage `json:"before"`
+		LiteralDollarPaths []string        `json:"literal_dollar_paths,omitempty"`
+	}
+	view := struct {
+		*undoPlan
+		Compensations []compensation `json:"compensations"`
+	}{undoPlan: plan}
+	if plan.Compensations != nil {
+		view.Compensations = make([]compensation, 0, len(plan.Compensations))
+	}
+	for _, c := range plan.Compensations {
+		// Encode one wrapper so the typed ID and any nested images follow
+		// the same encoding rules. Nil images represent absent documents.
+		raw, paths, err := walcli.CanonicalDocumentJSON(map[string]any{"id": c.ID, "restore": c.Restore, "before": c.Before})
+		if err != nil {
+			return nil, fmt.Errorf("compensation for %s/%s: %w", c.Collection, c.DocumentID, err)
+		}
+		item := compensation{Collection: c.Collection, DocumentID: c.DocumentID}
+		if err := json.Unmarshal(raw, &item); err != nil {
+			return nil, err
+		}
+		if c.Restore == nil {
+			item.Restore = json.RawMessage("null")
+		}
+		if c.Before == nil {
+			item.Before = json.RawMessage("null")
+		}
+		item.LiteralDollarPaths = paths
+		view.Compensations = append(view.Compensations, item)
+	}
+	return view, nil
 }
 
 func init() {

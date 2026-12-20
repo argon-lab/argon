@@ -439,21 +439,31 @@ func (s *Service) ReleaseChecked(ctx context.Context, branchID string) (bool, er
 // explicitly deleted. Unlike Release, it does not require recoverable history.
 // The caller must check pins/children before invoking it.
 func (s *Service) Discard(ctx context.Context, branchID string) error {
-	return s.discard(ctx, branchID, nil, true)
+	return s.discard(ctx, branchID, nil, true, false)
 }
 
 // DiscardExpired rechecks a credential sandbox's expiry at revocation.
 func (s *Service) DiscardExpired(ctx context.Context, branchID string, before time.Time) error {
-	return s.discard(ctx, branchID, &before, true)
+	return s.discard(ctx, branchID, &before, true, false)
+}
+
+// ReclaimExpired releases an expired sandbox's database and revokes its
+// credential, and keeps the branch record, which its children read through.
+// It rechecks the expiry at revocation, as DiscardExpired does.
+func (s *Service) ReclaimExpired(ctx context.Context, branchID string, before time.Time) error {
+	return s.discard(ctx, branchID, &before, true, true)
 }
 
 // DiscardFailedSandbox accepts the issue outcome from IssueSandboxCredential.
 // An engine definitively denied createUser may also lack dropUser.
 func (s *Service) DiscardFailedSandbox(ctx context.Context, branchID string, userMayExist bool) error {
-	return s.discard(ctx, branchID, nil, userMayExist)
+	return s.discard(ctx, branchID, nil, userMayExist, false)
 }
 
-func (s *Service) discard(ctx context.Context, branchID string, expiredBefore *time.Time, userMayExist bool) error {
+// keepBranch is for a branch that stays because others were forked from it:
+// it tolerates children but still refuses a pinned branch; the database and
+// the credential still go.
+func (s *Service) discard(ctx context.Context, branchID string, expiredBefore *time.Time, userMayExist, keepBranch bool) error {
 	branch, err := s.branches.GetBranchByIDContext(ctx, branchID)
 	if err != nil {
 		return err
@@ -467,7 +477,11 @@ func (s *Service) discard(ctx context.Context, branchID string, expiredBefore *t
 				return err
 			}
 		}
-		if err := s.branches.RequireDeletable(branch.ID); err != nil {
+		check := s.branches.RequireDeletable
+		if keepBranch {
+			check = s.branches.RequireReclaimable
+		}
+		if err := check(branch.ID); err != nil {
 			return err
 		}
 	}

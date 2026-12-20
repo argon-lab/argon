@@ -287,11 +287,14 @@ export const api = {
       total: number;
       documents: Record<string, unknown>[];
     }>(
-      `/api/v1/projects/${enc(p)}/branches/${enc(b)}/time-travel/query?lsn=${lsn}&collection=${enc(collection)}&skip=${skip}&limit=${limit}`,
+      `/api/v1/projects/${enc(p)}/branches/${enc(b)}/time-travel/query?lsn=${lsn}&collection=${enc(collection)}&skip=${skip}&limit=${limit}&format=ejson`,
     ),
 
   diff: (p: string, b: string) =>
-    req<MergePlan>(`/api/v1/projects/${enc(p)}/branches/${enc(b)}/diff`),
+    req<Omit<MergePlan, "changes" | "conflicts"> & {
+      changes: (Omit<MergeChange, "document_id"> & { document_id: unknown })[];
+      conflicts: (Omit<MergeConflict, "document_id"> & { document_id: unknown })[];
+    }>(`/api/v1/projects/${enc(p)}/branches/${enc(b)}/diff?format=ejson`),
   mergePreview: (p: string, b: string) =>
     post<MergePlan>(
       `/api/v1/projects/${enc(p)}/branches/${enc(b)}/merge-preview`,

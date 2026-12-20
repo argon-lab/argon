@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/argon-lab/argon/v2/internal/wal"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -62,7 +63,7 @@ func (paths *exactBytePaths) container(path string, container bson.RawValue) err
 			}
 			key = index
 		}
-		if err := paths.value(path+"."+pathEscapes.Replace(key), field.Value()); err != nil {
+		if err := paths.value(wal.ExtendedJSONPath(path, key), field.Value()); err != nil {
 			return err
 		}
 	}

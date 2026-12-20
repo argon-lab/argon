@@ -17,6 +17,7 @@ Tables and messages show timestamps in UTC using RFC 3339, for example
 ```
 argon projects create <name>                   project + main branch
 argon projects list
+argon projects delete <name> --yes            permanently remove a project
 argon branches create <name> -p P [--from B]   a pointer; copies no documents
 argon branches list   -p P
 argon branches delete <name> -p P              refused for main, branches with
@@ -223,6 +224,24 @@ guaranteed, what it costs the source and what stops it.
 
 ## History: time travel, undo, restore
 
+For `diff`, `time-travel query`, and `undo --dry-run`, add
+`-o json --extended-json` to preserve BSON document types (for example,
+a 64-bit integer is represented as `{"$numberLong":"9007199254740993"}`).
+Plain `-o json` keeps its existing output. The REST diff and time-travel
+query endpoints use `?format=ejson` for the same opt-in.
+
+If a BSON document contains a literal dollar-prefixed key such as `$oid`,
+the result also lists `literal_dollar_paths`. Each path names the **object**
+containing the literal key, not the key itself. Like saved merge plans, diff
+lists these paths on each change or conflict (e.g. `document.details`), and
+undo lists them on each compensation (e.g. `restore.details`). Time travel
+lists them at the response root: REST starts at `documents.0`, a CLI
+collection query at `documents.<id>`, and a CLI whole-branch query at
+`collections.<collection>.<id>`. A dot or backslash in a key is escaped with a
+backslash. Use these paths before interpreting Extended JSON wrappers; a
+generic Extended JSON decoder applied directly to a marked object can
+misread a literal key as a typed value.
+
 ```
 argon time-travel info  -p P -b B
 argon time-travel query -p P -b B [--lsn N] [-c collection [--limit N] [--skip N]]
@@ -413,8 +432,13 @@ See [required MongoDB roles](OPERATIONS.md#exposure-and-credentials).
 
 `sweep` reaps expired sandboxes and reports any it skips, including pinned
 ones. A sandbox credential stays valid after expiry until a sweep reaps the
-sandbox. `extend` sets the expiry to now plus `--ttl` for a sandbox that is
-still needed, and `keep` removes the TTL and leaves the credential valid until
+sandbox. An expired sandbox that has child branches cannot be deleted, because
+the children read their history through it. The sweep still releases its
+physical database and revokes its credential, keeps the branch record and
+history, and reports it as skipped with the child names. It reports it again on
+each later sweep until the children are gone, then the next sweep deletes it.
+`extend` sets the expiry to now plus `--ttl` for a sandbox that is still
+needed, and `keep` removes the TTL and leaves the credential valid until
 `discard`. Bare CLI commands do not start background workers. Keep
 `watch` running and schedule `sweep`, or use console/API/MCP managed sandboxes.
 `sandbox create --watch` starts capture before it prints the connection string
@@ -457,10 +481,23 @@ argon gc -p P --dry-run --output json             # {"dry_run": ..., "branches":
 argon restore preview -p P -b B --lsn N --output json  # {"branch": ..., "target_lsn": ...}
 ```
 
+To remove a disposable project, use `argon projects delete <name> --yes`.
+Release checked-out branches, discard sandboxes, delete pins and detach a
+followed source before retrying a refused deletion. The refusal names the
+blockers and does not delete any branches. A successful deletion frees the
+project name. A storage failure during deletion is reported; some branches
+may already have been removed, so inspect the error before retrying.
+With `--output json`, success returns `{"deleted":"<name>"}`.
+
+The matching REST request is `DELETE /api/v1/projects/:project`. It returns
+204 on success, 404 for an unknown project, and 409 for live resources.
+It is unavailable in read-only mode and on the hosted demo.
+
 `sandbox sweep --output json` returns two arrays. `reaped` lists the names of
 discarded sandboxes. Each entry in `skipped` gives the branch and the reason
-it could not be discarded, for example
-`{"branch":"sb1","reason":"cannot delete branch with active children"}`.
+it could not be discarded, and for a sandbox kept for its children, a
+`children` array with their names, for example
+`{"branch":"sb1","reason":"expired: database and credential released, branch kept because it has child branches: fromv1","children":["fromv1"]}`.
 If nothing expired, the result is `{"reaped":[],"skipped":[]}`.
 
 Doctor/status return nonzero when readiness fails. They apply the same

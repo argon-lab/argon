@@ -53,6 +53,8 @@ type Pin struct {
 // API, the console or the SDK.
 var ErrPinNameSlash = errors.New("pin name must not contain '/'")
 
+const collectionName = "wal_pins"
+
 // Service manages pins.
 type Service struct {
 	collection *mongo.Collection
@@ -75,7 +77,7 @@ func (s *Service) SetReadableCheck(check func(branch *wal.Branch, lsn int64) err
 // NewService creates the pin service and its indexes.
 func NewService(db *mongo.Database, branches *branchwal.BranchService) (*Service, error) {
 	s := &Service{
-		collection: db.Collection("wal_pins"),
+		collection: db.Collection(collectionName),
 		branches:   branches,
 	}
 	_, err := s.collection.Indexes().CreateMany(context.Background(), []mongo.IndexModel{
@@ -159,8 +161,16 @@ func (s *Service) Get(projectID, name string) (*Pin, error) {
 
 // List returns a project's pins, oldest first.
 func (s *Service) List(projectID string) ([]*Pin, error) {
-	ctx := context.Background()
-	cursor, err := s.collection.Find(ctx, bson.M{"project_id": projectID},
+	return listProject(context.Background(), s.collection, projectID)
+}
+
+// ListProject reads pins without initializing the write service or its indexes.
+func ListProject(ctx context.Context, db *mongo.Database, projectID string) ([]*Pin, error) {
+	return listProject(ctx, db.Collection(collectionName), projectID)
+}
+
+func listProject(ctx context.Context, collection *mongo.Collection, projectID string) ([]*Pin, error) {
+	cursor, err := collection.Find(ctx, bson.M{"project_id": projectID},
 		options.Find().SetSort(bson.D{{Key: "created_at", Value: 1}}))
 	if err != nil {
 		return nil, err
@@ -207,6 +217,10 @@ func (s *Service) LSNsForBranch(branchID string) ([]int64, error) {
 	return lsns, nil
 }
 
+// ErrBranchPinned reports that a branch cannot be deleted because pins
+// still reference it.
+var ErrBranchPinned = errors.New("branch is pinned")
+
 // RequireNoPins is the branch service's delete guard: deleting a branch
 // that pins reference would orphan them.
 func (s *Service) RequireNoPins(branchID string) error {
@@ -216,7 +230,7 @@ func (s *Service) RequireNoPins(branchID string) error {
 		return err
 	}
 	if count > 0 {
-		return fmt.Errorf("branch has %d pin(s); delete them first (argon pin delete)", count)
+		return fmt.Errorf("%w: branch has %d pin(s); delete them first (argon pin delete)", ErrBranchPinned, count)
 	}
 	return nil
 }

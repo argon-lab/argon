@@ -75,6 +75,9 @@ func TestAPI_DemoGateway(t *testing.T) {
 	require.Regexp(t, `^demo-[0-9a-f]{12}$`, project1)
 	require.Equal(t, project1, session1)
 
+	code, _, _ = doDemo(t, router, http.MethodDelete, "/api/v1/projects/"+project1, session1, nil)
+	require.Equal(t, http.StatusForbidden, code)
+
 	// The same cookie returns the same project.
 	code, resp, _ = doDemo(t, router, "POST", "/api/v1/demo/session", session1, nil)
 	require.Equal(t, http.StatusOK, code)
@@ -188,4 +191,31 @@ func TestAPI_DemoWriteBudgetAndSweep(t *testing.T) {
 	require.Error(t, err, "swept demo project must be gone")
 	code, _, _ = doDemo(t, router, "GET", "/api/v1/projects/"+project+"/branches", session, nil)
 	require.Equal(t, http.StatusUnauthorized, code, "a swept session is no session")
+}
+
+func TestAPI_DemoSeedCleanupRemovesPinnedProject(t *testing.T) {
+	ctx := context.Background()
+	dbName := fmt.Sprintf("argon_api_demo_cleanup_%d", time.Now().UnixNano())
+	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = services.Client.Database(dbName).Drop(ctx)
+		_ = services.Client.Disconnect(ctx)
+	})
+	router := NewRouterWith(services, Options{DemoMode: true, DemoTTL: time.Hour, DemoWriteLimit: 100, DemoMaxProjects: 5})
+	t.Cleanup(router.Shutdown)
+
+	project, err := services.Projects.CreateProject("demo-0123456789ab")
+	require.NoError(t, err)
+	require.NoError(t, router.seedDemo(ctx, project.Name))
+	pins, err := services.Pins.List(project.ID)
+	require.NoError(t, err)
+	require.Len(t, pins, 1, "seeding pins main as baseline")
+
+	router.discardDemoProject(project.ID, project.Name)
+	_, err = services.Projects.GetProject(project.ID)
+	require.Error(t, err, "a failed seed must not leave its project behind")
+	pins, err = services.Pins.List(project.ID)
+	require.NoError(t, err)
+	require.Empty(t, pins)
 }

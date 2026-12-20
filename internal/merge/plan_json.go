@@ -4,12 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"strconv"
-	"strings"
 
 	"github.com/argon-lab/argon/v2/internal/wal"
 	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // CLIJSON renders BSON document values as canonical Extended JSON v2 while
@@ -143,7 +140,7 @@ func (p *Plan) itemJSON(collection, key string, documentKey any, fields bson.D, 
 		case "document", "before", "base", "ours", "theirs":
 			markers = &paths
 		}
-		item[i].Value = extendedJSONValue(field.Value, field.Key, markers)
+		item[i].Value = wal.PrepareExtendedJSON(field.Value, field.Key, markers)
 	}
 	if len(paths) > 0 {
 		item = append(item, bson.E{Key: "literal_dollar_paths", Value: paths})
@@ -154,38 +151,6 @@ func (p *Plan) itemJSON(collection, key string, documentKey any, fields bson.D, 
 	return bson.MarshalExtJSON(item, true, false)
 }
 
-var pathEscapes = strings.NewReplacer(`\`, `\\`, ".", `\.`)
-
-// extendedJSONValue walks a freshly decoded ordered image. Mark BSON documents
-// before constructing any Extended JSON wrappers, including inside code scopes.
-func extendedJSONValue(value any, path string, paths *[]string) any {
-	switch v := value.(type) {
-	case bson.D:
-		marked := false
-		for i, field := range v {
-			if paths != nil && !marked && strings.HasPrefix(field.Key, "$") {
-				*paths = append(*paths, path)
-				marked = true
-			}
-			v[i].Value = extendedJSONValue(field.Value, path+"."+pathEscapes.Replace(field.Key), paths)
-		}
-	case bson.A:
-		for i, element := range v {
-			v[i] = extendedJSONValue(element, path+"."+strconv.Itoa(i), paths)
-		}
-	case primitive.CodeWithScope:
-		v.Scope = extendedJSONValue(v.Scope, path+".$scope", paths)
-		return v
-	case primitive.DBPointer:
-		// The driver's DBPointer writer interpolates the namespace without
-		// escaping it. An ordinary string element gets full JSON escaping.
-		return bson.D{{Key: "$dbPointer", Value: bson.D{
-			{Key: "$ref", Value: v.DB}, {Key: "$id", Value: v.Pointer},
-		}}}
-	}
-	return value
-}
-
 // LiteralDollarPathCount counts all marked paths across the prepared images.
 func (p *Plan) LiteralDollarPathCount() (int, error) {
 	return p.countImagePaths(func(raw bson.Raw, name string) (int, error) {
@@ -194,7 +159,7 @@ func (p *Plan) LiteralDollarPathCount() (int, error) {
 			return 0, err
 		}
 		var paths []string
-		extendedJSONValue(doc, name, &paths)
+		wal.PrepareExtendedJSON(doc, name, &paths)
 		return len(paths), nil
 	})
 }

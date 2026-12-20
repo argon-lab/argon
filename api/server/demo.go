@@ -247,7 +247,7 @@ func (r *Router) demoSession(c *gin.Context) {
 		return
 	}
 	if err := r.seedDemo(c.Request.Context(), name); err != nil {
-		_ = r.services.Projects.DeleteProject(project.ID)
+		r.discardDemoProject(project.ID, name)
 		abortErr(c, http.StatusInternalServerError, fmt.Errorf("failed to seed demo project: %w", err))
 		return
 	}
@@ -430,6 +430,25 @@ func (r *Router) startDemoSweeper() {
 			}
 		}
 	}()
+}
+
+// discardDemoProject removes a demo project whose seeding failed. Seeding
+// ends by pinning main as "baseline", so the pins go first: project deletion
+// refuses a project that still has pins. Failures are logged; the sweeper
+// retries whatever is left once the project expires.
+func (r *Router) discardDemoProject(projectID, name string) {
+	if pins, err := r.services.Pins.List(projectID); err != nil {
+		log.Printf("demo session: list pins of %s: %v", name, err)
+	} else {
+		for _, p := range pins {
+			if err := r.services.Pins.Delete(projectID, p.Name); err != nil {
+				log.Printf("demo session: delete pin %s of %s: %v", p.Name, name, err)
+			}
+		}
+	}
+	if err := r.services.Projects.DeleteProject(projectID); err != nil {
+		log.Printf("demo session: delete unseeded project %s: %v", name, err)
+	}
 }
 
 // sweepDemo runs one reclamation pass: pins deleted, live branches

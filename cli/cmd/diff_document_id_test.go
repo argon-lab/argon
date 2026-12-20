@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -48,7 +49,7 @@ func TestDiffTextShowsDocumentIDs(t *testing.T) {
 	}
 	oid := primitive.NewObjectID()
 	for _, id := range []any{int32(7), oid, "plain"} {
-		if _, err := writer.Put(t.Context(), "users", bson.M{"_id": id, "v": 1}); err != nil {
+		if _, err := writer.Put(t.Context(), "users", bson.M{"_id": id, "v": int64(9007199254740993)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -72,4 +73,42 @@ func TestDiffTextShowsDocumentIDs(t *testing.T) {
 	if err != nil || !strings.Contains(out, "~argon:bson:") {
 		t.Fatalf("diff JSON must keep its original document_id representation: %q (%v: %s)", out, err, stderr)
 	}
+	for _, command := range [][]string{{"diff"}, {"time-travel", "query", "-c", "users"}} {
+		t.Run(command[0], func(t *testing.T) {
+			args := append(append([]string(nil), command...), "-p", project, "-b", "changes", "-o", "json", "--extended-json")
+			out, stderr, err := invokeCLI(t, uri, args...)
+			if err != nil {
+				t.Fatalf("%v: %v: %s", command, err, stderr)
+			}
+			var result struct {
+				Plan struct {
+					Changes []struct{ Document json.RawMessage }
+				}
+				Documents map[string]json.RawMessage
+			}
+			if err := json.Unmarshal([]byte(out), &result); err != nil {
+				t.Fatal(err)
+			}
+			docs := make([]json.RawMessage, 0, 3)
+			for _, change := range result.Plan.Changes {
+				docs = append(docs, change.Document)
+			}
+			for _, doc := range result.Documents {
+				docs = append(docs, doc)
+			}
+			if len(docs) != 3 {
+				t.Fatalf("got %d documents, want 3: %s", len(docs), out)
+			}
+			for _, doc := range docs {
+				var decoded bson.M
+				if err := bson.UnmarshalExtJSON(doc, true, &decoded); err != nil {
+					t.Fatal(err)
+				}
+				if got := decoded["v"]; got != int64(9007199254740993) {
+					t.Errorf("v = %v (%T), want original int64", got, got)
+				}
+			}
+		})
+	}
+
 }

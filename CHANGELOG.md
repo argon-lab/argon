@@ -13,6 +13,21 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- Projects can be deleted with `argon projects delete <name> --yes` or
+  `DELETE /api/v1/projects/:project`. Deletion is refused, before any branch is
+  removed, while a branch is checked out, has a sandbox, follows a source, or a pin
+  exists; the refusal names every blocker (409 on REST). Branches are deleted
+  children first, errors during deletion are reported instead of ignored, and a
+  successful deletion frees the project name. The route is unavailable in
+  read-only mode and on the hosted demo.
+  ([#281](https://github.com/argon-lab/argon/issues/281))
+
+- Document output from REST diff and time travel accepts `?format=ejson`.
+  The CLI equivalents and `undo --dry-run` accept `--output json --extended-json`.
+  Canonical Extended JSON preserves BSON types and 64-bit integers; the
+  console uses it, while the existing plain JSON remains the public default.
+  ([#283](https://github.com/argon-lab/argon/issues/283))
+
 - The console's branch page now lists the branch's snapshots (LSN, collection,
   document count, size and creation time, newest first) and refreshes the list
   after you create one.
@@ -59,6 +74,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- Refusing to delete a branch with active children now lists up to five active
+  child branch names sorted by name (with `and N more` when more exist),
+  formatted as `cannot delete branch with active children: child-a, child-b`,
+  while still matching `ErrBranchHasChildren`.
+  ([#276](https://github.com/argon-lab/argon/issues/276))
 - REST API and CLI JSON responses now return `[]` instead of `null` for empty
   lists (`entries`, `plans`, `snapshots`, `changes`, `conflicts`,
   `index_notes`, `projects`, `branches`, and `pins`; plus `sandboxes` in CLI
@@ -95,6 +115,13 @@ entry — a synchronization barrier, not in-proxy capture).
   ([#242](https://github.com/argon-lab/argon/issues/242))
 
 ### Fixed
+
+- An expired sandbox that has a child branch is no longer kept forever. The
+  sweep releases its physical database and revokes its credential, keeps the
+  branch record and history its children read, and reports it as skipped with
+  the reason and the child names (`children` in the JSON output). A later sweep
+  does not release it again.
+  ([#274](https://github.com/argon-lab/argon/issues/274))
 
 - `argon sandbox keep`, `POST /sandboxes/{branch}/keep` and
   `argon_sandbox_keep` now refuse a branch without a TTL with
@@ -136,6 +163,12 @@ entry — a synchronization barrier, not in-proxy capture).
   `0001-01-01T00:00:00Z`, the same fix
   [#286](https://github.com/argon-lab/argon/issues/286) made for
   `GET /api/v1/status/ingesters`.
+
+### Security
+
+- The console is now built with Vite 8.3.8, which fixes GHSA-p4f5-76q4-ffq7,
+  a vulnerability in Vite's development server when it is exposed to the
+  network. Vite only builds the console, so released binaries are not affected.
 
 ## [2.13.3] - 2026-12-02
 

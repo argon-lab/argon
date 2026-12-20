@@ -55,7 +55,7 @@ func (r *UniqueCheckResult) addCollision(collection, index string, key bson.Raw,
 	if err := wal.UnmarshalDocument(raw, &fields); err != nil {
 		return err
 	}
-	data, err := bson.MarshalExtJSON(extendedJSONValue(fields, "", nil), true, false)
+	data, err := bson.MarshalExtJSON(wal.PrepareExtendedJSON(fields, "", nil), true, false)
 	if err != nil {
 		return err
 	}
