@@ -123,6 +123,20 @@ entry — a synchronization barrier, not in-proxy capture).
   does not release it again.
   ([#274](https://github.com/argon-lab/argon/issues/274))
 
+- `argon sandbox keep`, `POST /sandboxes/{branch}/keep` and
+  `argon_sandbox_keep` now refuse a branch without a TTL with
+  `branch <name> is not a sandbox (no TTL)` (409 over REST), as `extend`
+  does. Before, they reported success on an ordinary branch. This changes
+  what a repeated call returns: the first keep removes the TTL, so a second
+  keep on the same sandbox, such as a retry after a timeout, now fails with
+  that error. Read the branch to check that `expires_at` is gone.
+  ([#273](https://github.com/argon-lab/argon/issues/273))
+- Releasing a branch that is not checked out now says so instead of
+  reporting a release. The CLI prints
+  `branch <name> is not checked out; nothing to release` and exits 0; REST
+  (still 200) and `--output json` return `"released": false` with that
+  `message`. ([#273](https://github.com/argon-lab/argon/issues/273))
+
 - CLI diff, merge preview and undo previews, and the MCP diff and merge
   preview tools, show readable non-string document IDs instead of internal
   keys. JSON responses are unchanged. The MCP merge preview now also

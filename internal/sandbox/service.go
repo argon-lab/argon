@@ -261,8 +261,19 @@ func (s *Service) Extend(ctx context.Context, branchID string, ttl time.Duration
 }
 
 // Keep removes the TTL, converting the sandbox into an ordinary branch.
+// A branch without a TTL is not a sandbox, so keeping it is an error, as
+// it is for Extend. That includes a second Keep on the same sandbox.
+// SetExpiry stays the last step, so a sweep that already claimed the
+// sandbox still wins.
 func (s *Service) Keep(ctx context.Context, branchID string) error {
-	return s.branches.SetExpiry(branchID, nil)
+	branch, err := s.branches.GetBranchByID(branchID)
+	if err != nil {
+		return fmt.Errorf("sandbox not found: %w", err)
+	}
+	if branch.ExpiresAt == nil {
+		return fmt.Errorf("branch %s is not a sandbox (no TTL)", branch.Name)
+	}
+	return s.branches.SetExpiry(branch.ID, nil)
 }
 
 // Discard releases and deletes a sandbox immediately. Deletion reclaims

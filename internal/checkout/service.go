@@ -391,37 +391,48 @@ func EnablePrePostImages(ctx context.Context, physical *mongo.Database, collecti
 // the database. Un-ingested direct writes are lost — drain the ingester
 // first.
 func (s *Service) Release(ctx context.Context, branchID string) error {
+	_, err := s.ReleaseChecked(ctx, branchID)
+	return err
+}
+
+// ReleaseChecked is Release that also reports whether there was a physical
+// database to drop. For a branch that is not checked out it drops nothing
+// and returns false.
+func (s *Service) ReleaseChecked(ctx context.Context, branchID string) (bool, error) {
 	branch, err := s.branches.GetBranchByID(branchID)
 	if err != nil {
-		return fmt.Errorf("branch %s not found: %w", branchID, err)
+		return false, fmt.Errorf("branch %s not found: %w", branchID, err)
 	}
 	if branch.SandboxUsername != "" {
-		return fmt.Errorf("branch %q has a sandbox credential; use sandbox discard to revoke it and remove the database", branch.Name)
+		return false, fmt.Errorf("branch %q has a sandbox credential; use sandbox discard to revoke it and remove the database", branch.Name)
 	}
 	if branch.PhysicalDB != "" {
 		// Before the capture drain as well: draining writes a marker into
 		// the database it is told is the branch's.
 		if err := requireOwn(branch, branch.PhysicalDB); err != nil {
-			return err
+			return false, err
 		}
 		if branch.IsFollower() {
 			// A legacy checkout cannot be drained into a followed branch.
 			// Stop its local follower without writing a physical barrier.
 			if s.beforeDiscard != nil {
 				if err := s.beforeDiscard(ctx, branchID); err != nil {
-					return fmt.Errorf("could not stop following; database retained: %w", err)
+					return false, fmt.Errorf("could not stop following; database retained: %w", err)
 				}
 			}
 		} else if s.beforeRelease != nil {
 			if err := s.beforeRelease(ctx, branchID); err != nil {
-				return fmt.Errorf("capture drain failed; database retained: %w", err)
+				return false, fmt.Errorf("capture drain failed; database retained: %w", err)
 			}
 		}
 		if err := s.dropPhysical(ctx, branch, branch.PhysicalDB); err != nil {
-			return fmt.Errorf("failed to drop physical database: %w", err)
+			return false, fmt.Errorf("failed to drop physical database: %w", err)
 		}
 	}
-	return s.branches.SetCheckoutState(branch.ID, "", "", 0)
+	if err := s.branches.SetCheckoutState(branch.ID, "", "", 0); err != nil {
+		return false, err
+	}
+	return branch.PhysicalDB != "", nil
 }
 
 // Discard removes a physical database whose entire branch history is being

@@ -113,3 +113,48 @@ func TestSandboxExtendCLI(t *testing.T) {
 		t.Fatalf("extend must refuse an unknown branch: %s", stderr)
 	}
 }
+
+// keep refuses a branch without a TTL, and release says when there was
+// nothing to drop, exiting 0 in both of its forms.
+func TestSandboxKeepAndReleaseOnPlainBranchCLI(t *testing.T) {
+	uri := os.Getenv("ARGON_TEST_MONGODB_URI")
+	if uri == "" {
+		t.Skip("set ARGON_TEST_MONGODB_URI to run the MongoDB integration workflow")
+	}
+	metadata := "argon_cli_keep_" + primitive.NewObjectID().Hex()
+	t.Setenv("ARGON_METADATA_DB", metadata)
+	ctx := context.Background()
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = client.Database(metadata).Drop(ctx)
+		_ = client.Disconnect(ctx)
+	})
+	if _, stderr, err := invokeCLI(t, uri, "projects", "create", "keep"); err != nil {
+		t.Fatalf("create project: %v %s", err, stderr)
+	}
+	if _, stderr, err := invokeCLI(t, uri, "sandbox", "keep", "-p", "keep", "-b", "main"); err == nil || !strings.Contains(stderr, "not a sandbox (no TTL)") {
+		t.Fatalf("keep must refuse a branch without a TTL: %v %s", err, stderr)
+	}
+
+	stdout, stderr, err := invokeCLI(t, uri, "release", "-p", "keep", "-b", "main")
+	if err != nil || !strings.Contains(stdout, "branch main is not checked out; nothing to release") {
+		t.Fatalf("release of a branch not checked out: %v %q %s", err, stdout, stderr)
+	}
+	stdout, stderr, err = invokeCLI(t, uri, "release", "-p", "keep", "-b", "main", "--output", "json")
+	if err != nil {
+		t.Fatalf("release --output json: %v %s", err, stderr)
+	}
+	var got struct {
+		Released *bool  `json:"released"`
+		Message  string `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("invalid release JSON: %v %s", err, stdout)
+	}
+	if got.Released == nil || *got.Released || got.Message != "branch main is not checked out; nothing to release" {
+		t.Fatalf("release JSON: %s", stdout)
+	}
+}

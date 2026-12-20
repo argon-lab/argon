@@ -491,8 +491,13 @@ func (r *Router) releaseBranch(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := r.services.Checkout.Release(c.Request.Context(), branchID); err != nil {
+	released, err := r.services.Checkout.ReleaseChecked(c.Request.Context(), branchID)
+	if err != nil {
 		abortErr(c, http.StatusInternalServerError, err)
+		return
+	}
+	if !released {
+		c.JSON(http.StatusOK, gin.H{"released": false, "message": fmt.Sprintf("branch %s is not checked out; nothing to release", c.Param("branch"))})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"released": true})
