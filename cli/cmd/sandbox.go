@@ -17,8 +17,8 @@ var sandboxCmd = &cobra.Command{
 	Long: `A sandbox is a branch forked from a parent, checked out into its own
 physical database, and stamped with a TTL. Point an agent at the
 connection string; merge what you like ("argon merge preview/apply"),
-undo what you don't ("argon undo"), and let the sweep reclaim whatever
-is left when the TTL passes.`,
+undo what you don't ("argon undo"), and check "argon sandbox sweep"
+for any sandboxes skipped after expiry.`,
 }
 
 var sandboxCreateCmd = &cobra.Command{
@@ -34,9 +34,10 @@ printed, and the command stays in the foreground until interrupted. Without
 or "argon console", which manage capture themselves.
 
 With --credential, the connection string carries a MongoDB user that can read
-and write only this sandbox's database; discard or the sweep after its TTL
-revokes it. It needs an engine connection that enforces authentication and may
-create users, so it is refused when the engine's deployment is MongoDB Atlas.
+and write only this sandbox's database. Expiry alone does not revoke this
+credential. Argon revokes it during cleanup, before dropping the database.
+The engine connection must enforce authentication and allow user creation.
+This flag is unavailable when the engine runs on MongoDB Atlas.
 
 The checkout builds the parent's recorded secondary indexes, so unique
 constraints hold as on the source; index_notes lists any it skipped.
@@ -288,7 +289,14 @@ replaces the old one, so --ttl can also shorten it.`,
 
 var sandboxSweepCmd = &cobra.Command{
 	Use:   "sweep",
-	Short: "Discard every expired sandbox in a project",
+	Short: "Clean up expired sandboxes and report skipped branches",
+	Long: `Clean up expired sandboxes in a project. A pin blocks cleanup. If only
+child branches prevent deletion, Argon releases the database and revokes
+the sandbox credential but keeps the branch history for those children.
+
+Use -o json to see reaped and skipped entries. Check the reason for each
+skipped branch. Run "argon sandbox list -p <project>" to see which
+databases remain.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		projectName, _ := cmd.Flags().GetString("project")
 		if projectName == "" {
@@ -327,7 +335,7 @@ func init() {
 	sandboxCreateCmd.Flags().StringP("project", "p", "", "Project name (required)")
 	sandboxCreateCmd.Flags().String("from", "", "Parent branch to fork (default: main)")
 	sandboxCreateCmd.Flags().String("name", "", "Sandbox name (default: generated)")
-	sandboxCreateCmd.Flags().Duration("ttl", time.Hour, "Time to live before the sweep reclaims it")
+	sandboxCreateCmd.Flags().Duration("ttl", time.Hour, "Time before the sandbox becomes eligible for cleanup")
 	sandboxCreateCmd.Flags().Bool("credential", false, "Issue a MongoDB credential with read/write access only to this sandbox")
 	sandboxCreateCmd.Flags().Bool("watch", false, "Capture the sandbox's writes and stay in the foreground until interrupted")
 	sandboxCreateCmd.Flags().String("actor", "", "Persisted actor label for captured writes (needs --watch; default: ingest)")

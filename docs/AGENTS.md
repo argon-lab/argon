@@ -38,10 +38,12 @@ MCP and REST sandboxes wait for capture readiness and drain before returning
 URIs. Their server processes also sweep expired sandboxes every minute. With
 the bare CLI, add `--watch --actor <run-label>` to `sandbox create` (or keep
 `argon watch --actor <run-label>` running) and explicitly schedule
-`argon sandbox sweep`. An expired sandbox's credential stays valid until a
-sweep reaps it. Keeping the sandbox removes its TTL and leaves the credential
-valid until discard. Actor labels apply to an entire branch and
-are persisted; use a new sandbox for a different run label.
+`argon sandbox sweep`. Expiry alone does not revoke access. A sweep can
+revoke the credential while keeping a branch for its children. Check the
+[sweep report](CLI.md#sandbox-cleanup) for the reason a branch was skipped.
+Keeping the sandbox removes its TTL and leaves the credential valid until
+discard. Actor labels persist for the entire branch. Use a new sandbox for
+a different run label.
 
 Collections inherited from the parent are ready for exact capture. A collection
 the agent creates is captured exactly as well (2.3.1 and newer): Argon reads the

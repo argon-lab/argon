@@ -1102,7 +1102,10 @@ before dropping the database. If revocation fails, discard
 reports the error and a sweep lists the sandbox as skipped with the reason.
 On MongoDB 7.0.45 an already-authenticated connection's next write after
 revocation failed with `Unauthorized` (code 13).
-Expiry alone leaves the credential valid until a sweep reaps the sandbox.
+Expiry alone does not revoke access. A pin blocks cleanup. If only child
+branches prevent deletion, the sweep revokes the credential and releases
+the physical database while retaining the branch. Read the reason for each
+skipped branch before assuming its credential is still valid or revoked.
 The API and MCP servers sweep every minute while running. For a CLI-only
 deployment, schedule `argon sandbox sweep -p myapp`. Use `argon sandbox keep`
 to remove the TTL and keep the credential valid until you discard the branch.

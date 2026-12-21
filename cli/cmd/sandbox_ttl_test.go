@@ -43,3 +43,26 @@ func TestSandboxTTLBeyondOneYearRejectedBeforeConnecting(t *testing.T) {
 		})
 	}
 }
+
+func TestSandboxCleanupHelp(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		want    []string
+	}{
+		{"create", []string{"expiry alone", "credential"}},
+		{"sweep", []string{"pin", "child branches", "credential", "reaped", "skipped", "sandbox list"}},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			stdout, stderr, err := invokeCLI(t, "mongodb://127.0.0.1:1", "sandbox", tc.command, "--help")
+			if err != nil {
+				t.Fatalf("help: %v %s", err, stderr)
+			}
+			help := strings.ToLower(strings.Join(strings.Fields(stdout), " "))
+			for _, phrase := range tc.want {
+				if !strings.Contains(help, phrase) {
+					t.Errorf("sandbox %s help missing %q", tc.command, phrase)
+				}
+			}
+		})
+	}
+}
