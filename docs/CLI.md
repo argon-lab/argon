@@ -430,13 +430,20 @@ physical database. Save it from the create output. Argon returns its password
 once. Without this flag, the URI uses the engine's MongoDB credentials.
 See [required MongoDB roles](OPERATIONS.md#exposure-and-credentials).
 
-`sweep` reaps expired sandboxes and reports any it skips, including pinned
-ones. A sandbox credential stays valid after expiry until a sweep reaps the
-sandbox. An expired sandbox that has child branches cannot be deleted, because
-the children read their history through it. The sweep still releases its
-physical database and revokes its credential, keeps the branch record and
-history, and reports it as skipped with the child names. It reports it again on
-each later sweep until the children are gone, then the next sweep deletes it.
+### Sandbox cleanup
+
+Expiry alone does not revoke a sandbox credential. Run
+`argon sandbox sweep -p myapp -o json` to see deleted branch names in
+`reaped` and read the `reason` for each branch in `skipped`. Check
+`argon sandbox list -p myapp` for the remaining physical databases.
+
+- A pin blocks cleanup, even if the sandbox also has children.
+- If only child branches prevent deletion, the sweep revokes the credential
+  and releases the physical database. It preserves the branch history the
+  children read and reports the branch as skipped with their names in
+  `children`. When no children or pins remain, a later sweep can delete it.
+- A cleanup error also appears in `skipped`. Check the reason before retrying.
+
 `extend` sets the expiry to now plus `--ttl` for a sandbox that is still
 needed, and `keep` removes the TTL and leaves the credential valid until
 `discard`. Bare CLI commands do not start background workers. Keep
