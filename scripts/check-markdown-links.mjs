@@ -228,13 +228,20 @@ export function extractLinks(cleaned) {
   return links;
 }
 
+// A tag in a heading adds nothing to its anchor, but `<branch>` inside a code
+// span is text, and GitHub keeps the word.
+function dropTags(text) {
+  const tokens = text.match(/(?<!`)(`+)(?!`).*?[^`]\1(?!`)|<[^>]*>|[^]/g) ?? [];
+  return tokens.filter((token) => token === '<' || token[0] !== '<').join('');
+}
+
 export function slugify(text) {
   let value = text;
   value = value.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
   value = value.replace(/!\[([^\]]*)\]\[[^\]]*\]/g, '$1');
   value = value.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
   value = value.replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1');
-  value = value.replace(/<[^>]*>/g, '');
+  value = dropTags(value);
   value = value.replace(/`+/g, '');
   value = value.replace(/(\*\*|__)(.*?)\1/g, '$2');
   value = value.replace(/\*([^*\n]+)\*/g, '$1');
