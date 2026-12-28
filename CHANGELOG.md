@@ -13,6 +13,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- A checkout or sandbox contains the collections that were empty when they were
+  imported, with their indexes. They were missing, so a sandbox accepted
+  documents that a unique index on the source refuses. `N collection(s)` in the
+  CLI and the REST response counts them. This works for existing imports made
+  by 2.11.0 or later, too (#346).
 - Checking out a branch that is already checked out no longer reports 0
   collections and 0 documents. The CLI prints `Already checked out`, and
   `argon checkout -o json` and the REST endpoint answer

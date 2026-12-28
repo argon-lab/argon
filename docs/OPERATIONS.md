@@ -801,6 +801,10 @@ Where the definitions come from:
 A branch without its own record uses its nearest ancestor's definitions as
 they are now, not as they were at the fork point: indexes are not versioned.
 
+A checkout also creates the recorded collections that have no documents, for
+example a collection that was empty when it was imported, and builds their
+indexes. They count as collections in the result.
+
 When building them a checkout:
 
 - builds a TTL index without `expireAfterSeconds`, so a sandbox never deletes
