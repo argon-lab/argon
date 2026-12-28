@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -163,6 +164,19 @@ func (s *Service) Checkout(ctx context.Context, branchID string) (*Info, error) 
 	collections, err := s.materializer.CollectionsAtLSN(branch, branch.HeadLSN)
 	if err != nil {
 		return nil, fmt.Errorf("failed to materialize branch: %w", err)
+	}
+	if s.indexes != nil {
+		// A collection that never had a document has no history. Its record in
+		// the index store is all there is.
+		recorded, err := s.indexes.Collections(ctx, branch, s.branches.GetBranchByID)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range recorded {
+			if !slices.Contains(collections, name) {
+				collections = append(collections, name)
+			}
+		}
 	}
 
 	dbName := PhysicalDBName(branch.ID)
