@@ -11,6 +11,14 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Added
+
+- An undo dry run lists the affected documents over MCP and REST, too.
+  `argon_undo` with `dry_run` shows the documents to restore or delete, the
+  conflicts and the unrecoverable ones, up to 50 of each. The REST endpoint
+  returns them in the new key `plan`, and accepts `?format=ejson` for a dry
+  run. Its counts are unchanged (#347).
+
 ### Fixed
 
 - Checking out a branch that is already checked out no longer reports 0

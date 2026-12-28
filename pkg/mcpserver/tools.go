@@ -228,7 +228,7 @@ func toolDescriptors() []map[string]interface{} {
 				"before the range. Optionally restricted to one actor's writes. Or pass merge_plan_id " +
 				"(the plan ID from argon_merge_preview, as passed to argon_merge_apply) to revert exactly the changes " +
 				"that merge made on the branch it was applied to. " +
-				"Use dry_run to preview.",
+				"Use dry_run to list the documents it would change or skip, without applying it.",
 			"inputSchema": schema([]string{"project", "branch"}, map[string]interface{}{
 				"project":       str("Project name"),
 				"branch":        str("Branch name"),
@@ -742,6 +742,11 @@ func undoLSN(args map[string]interface{}, key string) (int64, error) {
 	return int64(f), nil
 }
 
+// undoPreviewLimit keeps a dry run of a large undo from filling an agent's
+// context. It applies to the reverts, the conflicts and the unrecoverable
+// documents separately, so many reverts do not hide a conflict.
+const undoPreviewLimit = 50
+
 func toolUndo(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {
 	// Check every argument's type before anything is planned or applied: a
 	// malformed value must fail the call, not be read as absent.
@@ -796,6 +801,7 @@ func toolUndo(ctx context.Context, s *Server, args map[string]interface{}) (stri
 		plan.FromLSN, plan.ToLSN, len(plan.Compensations), len(plan.Conflicts), len(plan.Unrecoverable))
 
 	if argBool(args, "dry_run") {
+		walcli.WriteUndoPlanItems(&sb, plan, undoPreviewLimit)
 		sb.WriteString("Dry run: nothing applied.")
 		return sb.String(), nil
 	}

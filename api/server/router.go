@@ -858,6 +858,14 @@ func (r *Router) undoRange(c *gin.Context) {
 		abortBindErr(c, err, &body)
 		return
 	}
+	canonical, ok := documentJSONMode(c)
+	if !ok {
+		return
+	}
+	if canonical && !body.DryRun {
+		abortErr(c, http.StatusBadRequest, fmt.Errorf("format=ejson is only supported with dry_run"))
+		return
+	}
 	var plan *walcli.UndoPlan
 	var err error
 	if body.MergePlanID != "" {
@@ -889,7 +897,14 @@ func (r *Router) undoRange(c *gin.Context) {
 		"unrecoverable": len(plan.Unrecoverable),
 		"dry_run":       body.DryRun,
 	}
-	if !body.DryRun {
+	if body.DryRun {
+		view, err := walcli.RESTUndoPlan(plan, canonical)
+		if err != nil {
+			abortErr(c, http.StatusInternalServerError, err)
+			return
+		}
+		resp["plan"] = view
+	} else {
 		restored, deleted, err := r.services.ApplyUndoPlan(c.Request.Context(), branchID, plan)
 		if err != nil {
 			abortErr(c, http.StatusInternalServerError, err)
