@@ -12,6 +12,7 @@ package undo
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 
@@ -53,6 +54,15 @@ type Compensation struct {
 	// exist before the range (the compensation is a delete).
 	Restore bson.M `json:"restore"`
 	Before  bson.M `json:"before"`
+}
+
+// MarshalJSON writes an embedded document in _id as an object.
+func (c Compensation) MarshalJSON() ([]byte, error) {
+	type plain Compensation
+	c.ID = wal.PlainJSON(c.ID)
+	c.Restore = wal.PlainDocument(c.Restore)
+	c.Before = wal.PlainDocument(c.Before)
+	return json.Marshal(plain(c))
 }
 
 // Conflict marks a document changed after the selected range, or by another

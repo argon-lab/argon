@@ -11,6 +11,13 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Fixed
+
+- Plain JSON shows an embedded document in `_id` as an object with its fields
+  in order. It was a list of `Key`/`Value` pairs in `time-travel query`,
+  `diff` and `undo --dry-run` on the CLI, and in the time-travel, diff and
+  merge-plan endpoints.
+
 ## [2.14.1] - 2026-12-28
 
 ### Fixed
