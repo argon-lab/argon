@@ -16,6 +16,12 @@ entry — a synchronization barrier, not in-proxy capture).
 - `argon time-travel query --time T` reads a branch as of an RFC 3339
   timestamp, like `restore` and `pin create`. The output gives the LSN it used.
 
+### Changed
+
+- `argon status` and `argon doctor` name the project and branch of each
+  capture instead of its branch ID. With `-o json`, `capture_last_reported`
+  has `project` and `branch` next to `branch_id`.
+
 ### Fixed
 
 - A checkout or sandbox contains the collections that were empty when they were
