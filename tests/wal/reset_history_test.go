@@ -135,7 +135,7 @@ func TestReset_ConsecutiveResetsLeaveEarlierViewsIntact(t *testing.T) {
 	// What `argon restore reset --backup` creates, and a pin on the same state.
 	backup, err := h.restore.CreateBranchAtLSN(h.project, h.main.ID, "pre-incident", afterX)
 	require.NoError(t, err)
-	p, err := pins.Create(h.project, h.main.ID, "eval-v1", 0, "")
+	p, err := pins.Create(h.project, h.main.ID, "eval-v1", afterX, "")
 	require.NoError(t, err)
 
 	h.reset(afterM)

@@ -31,22 +31,27 @@ func TestPin_CRUDAndValidation(t *testing.T) {
 	}
 	main, _ = f.branches.GetBranchByID(main.ID)
 
-	// LSN 0 pins the current head.
-	head, err := pins.Create("pin-crud", main.ID, "at-head", 0, "eval suite v1")
+	head, err := pins.Create("pin-crud", main.ID, "at-head", main.HeadLSN, "eval suite v1")
 	require.NoError(t, err)
 	assert.Equal(t, main.HeadLSN, head.LSN)
 	assert.Equal(t, "main", head.BranchName)
 
 	// Names are unique per project.
-	_, err = pins.Create("pin-crud", main.ID, "at-head", 0, "")
+	_, err = pins.Create("pin-crud", main.ID, "at-head", main.HeadLSN, "")
 	require.ErrorContains(t, err, "already exists")
+
+	// LSN 0 is a position like any other: the empty start of main.
+	start, err := pins.Create("pin-crud", main.ID, "at-start", 0, "")
+	require.NoError(t, err)
+	assert.Zero(t, start.LSN)
+	require.NoError(t, pins.Delete("pin-crud", "at-start"))
 
 	// Bounds: beyond the head is refused.
 	_, err = pins.Create("pin-crud", main.ID, "future", main.HeadLSN+100, "")
 	require.ErrorContains(t, err, "outside branch range")
 
 	// Wrong project is refused.
-	_, err = pins.Create("other-project", main.ID, "cross", 0, "")
+	_, err = pins.Create("other-project", main.ID, "cross", main.HeadLSN, "")
 	require.ErrorContains(t, err, "does not belong")
 
 	mid, err := pins.Create("pin-crud", main.ID, "mid", main.HeadLSN-2, "")
@@ -80,7 +85,9 @@ func TestPin_BranchFromPinMaterializesPinnedState(t *testing.T) {
 		_, err := writer.Put(ctx, "docs", bson.M{"_id": fmt.Sprintf("d%d", i), "v": int32(1)})
 		require.NoError(t, err)
 	}
-	p, err := pins.Create("pin-branch", main.ID, "dataset-v1", 0, "")
+	main, err = f.branches.GetBranchByID(main.ID)
+	require.NoError(t, err)
+	p, err := pins.Create("pin-branch", main.ID, "dataset-v1", main.HeadLSN, "")
 	require.NoError(t, err)
 
 	// The branch moves on: overwrites and new documents.
@@ -119,7 +126,9 @@ func TestPin_SurvivesReset(t *testing.T) {
 		_, err := writer.Put(ctx, "docs", bson.M{"_id": fmt.Sprintf("extra%d", i)})
 		require.NoError(t, err)
 	}
-	p, err := pins.Create("pin-reset", main.ID, "with-extras", 0, "")
+	main, err = f.branches.GetBranchByID(main.ID)
+	require.NoError(t, err)
+	p, err := pins.Create("pin-reset", main.ID, "with-extras", main.HeadLSN, "")
 	require.NoError(t, err)
 
 	// Reset the branch to before the extras: a discarded range now covers
@@ -216,7 +225,9 @@ func TestPin_DeleteGuardProtectsPinnedBranches(t *testing.T) {
 	_, err = writer.Put(ctx, "docs", bson.M{"_id": "d"})
 	require.NoError(t, err)
 
-	_, err = pins.Create("pin-guard", other.ID, "hold", 0, "")
+	other, err = f.branches.GetBranchByID(other.ID)
+	require.NoError(t, err)
+	_, err = pins.Create("pin-guard", other.ID, "hold", other.HeadLSN, "")
 	require.NoError(t, err)
 
 	err = f.branches.DeleteBranch("pin-guard", "datasets")
@@ -236,7 +247,7 @@ func TestPin_SandboxFromPin(t *testing.T) {
 	// The fixture seeded one document; pin that state, then move on.
 	main, err := f.branches.GetBranchByID(f.branchID)
 	require.NoError(t, err)
-	p, err := pins.Create("pin-sandbox", main.ID, "seed-state", 0, "")
+	p, err := pins.Create("pin-sandbox", main.ID, "seed-state", main.HeadLSN, "")
 	require.NoError(t, err)
 
 	stop := f.startIngester(t)

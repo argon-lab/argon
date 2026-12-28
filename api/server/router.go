@@ -613,7 +613,7 @@ func (r *Router) createPin(c *gin.Context) {
 	var body struct {
 		Branch string `json:"branch"`
 		Name   string `json:"name" binding:"required"`
-		LSN    int64  `json:"lsn"`
+		LSN    *int64 `json:"lsn"`
 		Note   string `json:"note"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -633,7 +633,16 @@ func (r *Router) createPin(c *gin.Context) {
 		abortErr(c, http.StatusServiceUnavailable, err)
 		return
 	}
-	pin, err := r.services.Pins.Create(projectID, branch.ID, body.Name, body.LSN, body.Note)
+	if body.LSN == nil {
+		// Read again: the sync above may have moved the head.
+		branch, err = r.services.Branches.GetBranchByID(branch.ID)
+		if err != nil {
+			abortErr(c, http.StatusInternalServerError, err)
+			return
+		}
+		body.LSN = &branch.HeadLSN
+	}
+	pin, err := r.services.Pins.Create(projectID, branch.ID, body.Name, *body.LSN, body.Note)
 	if err != nil {
 		status := http.StatusConflict
 		if isInvalidName(err) {

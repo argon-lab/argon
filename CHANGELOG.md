@@ -11,6 +11,12 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Fixed
+
+- Pinning LSN 0 (`argon pin create --lsn 0`, REST `"lsn": 0` and the MCP tool
+  `argon_pin_create`) pins LSN 0. It pinned the current head instead. On a
+  fork, where LSN 0 is outside the branch's range, it is refused.
+
 ## [2.14.0] - 2026-12-28
 
 MCP tools refuse arguments they do not recognize instead of ignoring them, and

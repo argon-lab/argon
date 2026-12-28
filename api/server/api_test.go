@@ -889,3 +889,41 @@ func TestAPI_KeepAndReleaseReportWhatTheyDid(t *testing.T) {
 	assert.Equal(t, false, resp["released"])
 	assert.Equal(t, "branch main is not checked out; nothing to release", resp["message"])
 }
+
+func TestAPI_PinLSNZeroIsNotTheHead(t *testing.T) {
+	dbName := fmt.Sprintf("argon_api_pin_zero_test_%d", time.Now().UnixNano())
+	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = services.Client.Database(dbName).Drop(context.Background())
+	})
+	router := NewRouter(services)
+	t.Cleanup(router.Shutdown)
+
+	code, _ := do(t, router, "POST", "/api/v1/projects", map[string]string{"name": "zero"})
+	require.Equal(t, http.StatusCreated, code)
+	writer, err := services.WriterFor("zero", "main")
+	require.NoError(t, err)
+	head, err := writer.Put(context.Background(), "docs", bson.M{"_id": "d"})
+	require.NoError(t, err)
+	code, resp := do(t, router, "POST", "/api/v1/projects/zero/branches", map[string]string{"name": "fork", "from": "main"})
+	require.Equal(t, http.StatusCreated, code, "%v", resp)
+
+	pins := "/api/v1/projects/zero/pins"
+	for name, tc := range map[string]struct {
+		body map[string]any
+		want int64
+	}{
+		"omitted": {map[string]any{}, head},
+		"null":    {map[string]any{"lsn": nil}, head},
+		"zero":    {map[string]any{"lsn": 0}, 0},
+	} {
+		tc.body["name"] = name
+		code, resp = do(t, router, "POST", pins, tc.body)
+		require.Equal(t, http.StatusCreated, code, "%s: %v", name, resp)
+		assert.EqualValues(t, tc.want, resp["lsn"], name)
+	}
+	code, resp = do(t, router, "POST", pins, map[string]any{"name": "fork-zero", "branch": "fork", "lsn": 0})
+	require.Equal(t, http.StatusConflict, code)
+	assert.Contains(t, resp["error"], "outside branch range")
+}
