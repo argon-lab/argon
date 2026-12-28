@@ -122,8 +122,11 @@ type Info struct {
 	SandboxUsername string `json:"-"`
 	PhysicalDB      string
 	LSN             int64
-	Collections     int
-	Documents       int64
+	// AlreadyLive is set when the branch was checked out before, so nothing
+	// was built and the counts and notes below are unset.
+	AlreadyLive bool
+	Collections int
+	Documents   int64
 	// Indexes counts the secondary indexes built. IndexNotes names those
 	// built without their TTL expiry and those that could not be built.
 	Indexes    int
@@ -154,7 +157,7 @@ func (s *Service) Checkout(ctx context.Context, branchID string) (*Info, error) 
 		if err != nil {
 			return nil, err
 		}
-		return &Info{BranchID: branch.ID, SandboxUsername: branch.SandboxUsername, PhysicalDB: own, LSN: branch.HeadLSN}, nil
+		return &Info{BranchID: branch.ID, SandboxUsername: branch.SandboxUsername, PhysicalDB: own, LSN: branch.HeadLSN, AlreadyLive: true}, nil
 	}
 
 	collections, err := s.materializer.CollectionsAtLSN(branch, branch.HeadLSN)

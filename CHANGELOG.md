@@ -19,6 +19,13 @@ entry — a synchronization barrier, not in-proxy capture).
   `ttl_minutes`, not `credentials` or `ttl_seconds`. Optional bodies can still
   be empty. Checkout validates its request before creating a database (#337).
 
+### Fixed
+
+- Checking out a branch that is already checked out no longer reports 0
+  collections and 0 documents. The CLI prints `Already checked out`, and
+  `argon checkout -o json` and the REST endpoint answer
+  `"already_checked_out": true` without the counts.
+
 ## [2.14.0] - 2026-12-28
 
 MCP tools refuse arguments they do not recognize instead of ignoring them, and
