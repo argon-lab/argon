@@ -110,7 +110,9 @@ the same read gives the same bytes.
 or, with `merge_plan_id` (the plan ID `argon_merge_preview` returns and
 `argon_merge_apply` takes), exactly the changes that merge made on the branch
 it was applied to; pass that branch as `branch`. `merge_plan_id` cannot be
-combined with `from_lsn`, `to_lsn` or `actor`; `dry_run` previews either form.
+combined with `from_lsn`, `to_lsn` or `actor`; `dry_run` previews either form:
+it lists the documents to restore or delete, the conflicts with who changed
+them later, and the unrecoverable ones, up to 50 of each.
 
 A tool refuses arguments that do not fit its schema: an unknown name, a
 missing or blank required argument, or a value of the wrong type. The call
@@ -336,7 +338,7 @@ POST   /api/v1/projects/:p/branches/:b/merge-preview
 GET    /api/v1/merge-plans?project=:p
 GET    /api/v1/merge-plans/:id
 POST   /api/v1/merge-plans/:id/apply                   {strategy?}
-POST   /api/v1/projects/:p/branches/:b/undo            {from_lsn, to_lsn?, actor?, dry_run?} or {merge_plan_id, dry_run?}
+POST   /api/v1/projects/:p/branches/:b/undo            {from_lsn, to_lsn?, actor?, dry_run?} or {merge_plan_id, dry_run?}; ?format=ejson with dry_run
 GET    /api/v1/projects/:p/branches/:b/entries         ?from_lsn&to_lsn&actor&collection&order&limit
 GET    /api/v1/projects/:p/branches/:b/time-travel
 GET    /api/v1/projects/:p/branches/:b/time-travel/query  ?lsn&collection&skip&limit
@@ -350,6 +352,11 @@ POST   /api/v1/projects/:p/pins/:name/sandboxes        {name?, ttl_minutes?, act
 GET    /api/v1/meta
 GET    /api/v1/status/ingesters
 ```
+
+An undo with `dry_run` also returns `plan`, in the shape of `argon undo
+--dry-run -o json`: `compensations` with each document before and after,
+`conflicts` and `unrecoverable`. The three counts stay beside it. Add
+`?format=ejson` for lossless values.
 
 `GET /api/v1/projects/:p/branches/:b/time-travel` returns `branch_id`,
 `branch_name`, `earliest_lsn`, `latest_lsn`, `earliest_time`, `latest_time`
