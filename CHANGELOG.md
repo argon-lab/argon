@@ -11,6 +11,13 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Fixed
+
+- An undo on a checked-out branch is recorded as actor `undo`, as on a
+  released one, instead of the capture's own actor (`ingest`). `undo --actor
+  ingest` no longer selects the writes of an earlier undo. The entries of an
+  undone merge carry its plan in metadata `undone_merge_plan` (#342).
+
 ## [2.14.1] - 2026-12-28
 
 ### Fixed

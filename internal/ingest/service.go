@@ -261,14 +261,14 @@ func (s *Service) runStream(ctx context.Context, branchID string, cfg runConfig,
 	lastSafeToken := append(bson.Raw(nil), stream.ResumeToken()...)
 	var transactionStartToken bson.Raw
 	transactionBarrier := ""
-	// merging is the merge whose marker opened the transaction being read;
-	// its writes are attributed to the merge instead of the capture actor.
+	// merging is the merge or undo whose marker opened the transaction being
+	// read; its writes are attributed to it instead of the capture actor.
 	// open stays set from the marker's insert to its delete, the
 	// transaction's last write: until then no resume point past the marker is
 	// saved, even when a cursor batch ends between it and the changes.
 	var merging struct {
-		txn, actor, plan string
-		open             bool
+		txn, actor, plan, undone string
+		open                     bool
 	}
 	flushCanceled := func() error {
 		complete, token := completePrefix(batch, lastSafeToken, transactionStartToken)
@@ -285,7 +285,7 @@ func (s *Service) runStream(ctx context.Context, branchID string, cfg runConfig,
 				return err
 			}
 			if marker.NS.Collection == wal.MergeMarkerCollection {
-				// A merge into this checked-out branch marks its transaction
+				// A merge or undo on this checked-out branch marks its transaction
 				// first. The marker is not data. The safe resume point stays
 				// before it, so a restart inside the transaction reads the
 				// marker again.
@@ -293,8 +293,9 @@ func (s *Service) runStream(ctx context.Context, branchID string, cfg runConfig,
 				case marker.OperationType == "insert" && marker.txnID() != "":
 					actor, _ := marker.FullDocument.Lookup("actor").StringValueOK()
 					plan, _ := marker.FullDocument.Lookup("plan_id").StringValueOK()
+					undone, _ := marker.FullDocument.Lookup(wal.UndoneMergePlanKey).StringValueOK()
 					if actor != "" {
-						merging.txn, merging.actor, merging.plan, merging.open = marker.txnID(), actor, plan, true
+						merging.txn, merging.actor, merging.plan, merging.undone, merging.open = marker.txnID(), actor, plan, undone, true
 					}
 				case marker.txnID() == merging.txn:
 					merging.open = false
@@ -345,7 +346,12 @@ func (s *Service) runStream(ctx context.Context, branchID string, cfg runConfig,
 					if entry.Metadata == nil {
 						entry.Metadata = map[string]interface{}{}
 					}
-					entry.Metadata["merge_plan"] = merging.plan
+					if merging.plan != "" {
+						entry.Metadata["merge_plan"] = merging.plan
+					}
+					if merging.undone != "" {
+						entry.Metadata[wal.UndoneMergePlanKey] = merging.undone
+					}
 				}
 				// Never publish a head inside a multi-document transaction. Once
 				// the size target is reached, finish the group before flushing.
