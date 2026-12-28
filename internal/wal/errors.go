@@ -24,6 +24,7 @@ var (
 	ErrBranchNotFound     = errors.New("branch not found")
 	ErrProjectNameEmpty   = errors.New("project name must not be empty")
 	ErrProjectNameSlash   = errors.New("project name must not contain '/'")
+	ErrProjectNameDot     = errors.New(`project name must not be "." or ".."`)
 	ErrProjectNotFound    = errors.New("project not found")
 	ErrBranchExists       = errors.New("branch already exists")
 	ErrProjectExists      = errors.New("project already exists")
@@ -212,4 +213,11 @@ func (ctx *ErrorContext) WithBranch(branchID string) *ErrorContext {
 func (ctx *ErrorContext) WithDetail(key string, value interface{}) *ErrorContext {
 	ctx.Details[key] = value
 	return ctx
+}
+
+// IsDotSegment reports whether name is "." or "..". HTTP clients resolve such a
+// path segment before sending the request, even when it was percent-encoded, so
+// a request for a branch named ".." reaches its project instead.
+func IsDotSegment(name string) bool {
+	return name == "." || name == ".."
 }

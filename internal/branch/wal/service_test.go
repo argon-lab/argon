@@ -58,6 +58,21 @@ func TestCreateBranchRejectsBlankName(t *testing.T) {
 	}
 }
 
+func TestCreateBranchRejectsDotSegments(t *testing.T) {
+	s := &BranchService{}
+	for _, name := range []string{".", ".."} {
+		if _, err := s.CreateBranch("project", name, ""); !errors.Is(err, ErrBranchNameDot) {
+			t.Errorf("CreateBranch(%q) err = %v, want ErrBranchNameDot", name, err)
+		}
+		if _, err := s.CreateCredentialSandbox("project", name, "", time.Now().Add(time.Hour)); !errors.Is(err, ErrBranchNameDot) {
+			t.Errorf("CreateCredentialSandbox(%q) err = %v, want ErrBranchNameDot", name, err)
+		}
+		if err := s.CreateBranchWithData(&wal.Branch{ProjectID: "project", Name: name}); !errors.Is(err, ErrBranchNameDot) {
+			t.Errorf("CreateBranchWithData(%q) err = %v, want ErrBranchNameDot", name, err)
+		}
+	}
+}
+
 func TestCreateBranchRejectsSlashInName(t *testing.T) {
 	s := &BranchService{}
 	for _, name := range []string{"x y/z#1?", "feature/a", "/", "a/"} {

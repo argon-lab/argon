@@ -118,6 +118,13 @@ func NewRouterWith(services *walcli.Services, opts Options) *Router {
 		v1.GET("/projects", r.listProjects)
 		v1.POST("/projects", r.createProject)
 		v1.DELETE("/projects/:project", r.deleteProject)
+		// A client turns /projects/p/branches/.. into /projects/p/ before it
+		// sends the request. Without this route the router would redirect that
+		// to the one above and delete the project. Names created before ".."
+		// was refused can still exist.
+		v1.DELETE("/projects/:project/", func(c *gin.Context) {
+			abortErr(c, http.StatusNotFound, errors.New(`not found; delete a branch, sandbox or pin named ".." with the argon CLI`))
+		})
 
 		v1.GET("/projects/:project/branches", r.listBranches)
 		v1.POST("/projects/:project/branches", r.createBranch)
@@ -267,14 +274,17 @@ func sandboxCreateStatus(err error) int {
 	}
 }
 
-// isInvalidName reports a create refused for its name: blank, or containing
-// '/', which this router could never route back to the new resource.
+// isInvalidName reports a create refused for its name: blank, containing '/',
+// or "." or "..". This router could never route back to such a resource.
 func isInvalidName(err error) bool {
 	return errors.Is(err, walcli.ErrBranchNameEmpty) ||
 		errors.Is(err, walcli.ErrBranchNameSlash) ||
+		errors.Is(err, walcli.ErrBranchNameDot) ||
 		errors.Is(err, walcli.ErrProjectNameEmpty) ||
 		errors.Is(err, walcli.ErrProjectNameSlash) ||
-		errors.Is(err, walcli.ErrPinNameSlash)
+		errors.Is(err, walcli.ErrProjectNameDot) ||
+		errors.Is(err, walcli.ErrPinNameSlash) ||
+		errors.Is(err, walcli.ErrPinNameDot)
 }
 
 func abortErr(c *gin.Context, status int, err error) {

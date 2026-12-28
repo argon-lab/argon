@@ -69,6 +69,11 @@ var ErrBranchNameEmpty = errors.New("branch name must not be empty")
 // never reached through the API, the console or the SDK.
 var ErrBranchNameSlash = errors.New("branch name must not contain '/'")
 
+// ErrBranchNameDot reports a branch or sandbox named "." or "..". Clients
+// resolve those path segments, so deleting such a branch over HTTP would
+// address its project.
+var ErrBranchNameDot = errors.New(`branch name must not be "." or ".."`)
+
 // SetDeleteGuard registers a check that can refuse DeleteBranch.
 func (s *BranchService) SetDeleteGuard(guard func(branchID string) error) {
 	s.deleteGuard = guard
@@ -282,6 +287,9 @@ func (s *BranchService) createBranch(projectID, name, parentID string, credentia
 	}
 	if strings.Contains(name, "/") {
 		return nil, ErrBranchNameSlash
+	}
+	if wal.IsDotSegment(name) {
+		return nil, ErrBranchNameDot
 	}
 	// The usual answer for a name in use. Creates that arrive together all
 	// pass this check; the unique index decides among them in insertBranch.
@@ -865,6 +873,9 @@ func (s *BranchService) CreateBranchWithData(branch *wal.Branch) error {
 	}
 	if strings.Contains(branch.Name, "/") {
 		return ErrBranchNameSlash
+	}
+	if wal.IsDotSegment(branch.Name) {
+		return ErrBranchNameDot
 	}
 	// Check if branch already exists
 	existing, _ := s.GetBranch(branch.ProjectID, branch.Name)

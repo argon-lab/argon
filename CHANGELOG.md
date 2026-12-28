@@ -116,6 +116,14 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- New projects, branches, sandboxes and pins can no longer be named `.` or
+  `..`. HTTP clients resolve those path segments, so deleting a branch named
+  `..` over REST or from the Python SDK became a request to delete its project.
+  `DELETE /api/v1/projects/<name>/`, with a trailing slash, now returns 404
+  instead of redirecting to project deletion, which also protects projects
+  that already contain such a name. Delete those branches, sandboxes and pins
+  with the CLI. No release was affected: project deletion is new in this one.
+  ([#332](https://github.com/argon-lab/argon/issues/332))
 - An expired sandbox that has a child branch is no longer kept forever. The
   sweep releases its physical database and revokes its credential, keeps the
   branch record and history its children read, and reports it as skipped with
