@@ -838,7 +838,11 @@ func toolPinCreate(ctx context.Context, s *Server, args map[string]interface{}) 
 	if err := s.services.SyncBranch(ctx, branchID); err != nil {
 		return "", err
 	}
-	lsn, err := optionalInt(args, "lsn", 0)
+	branch, err := s.services.Branches.GetBranchByID(branchID)
+	if err != nil {
+		return "", err
+	}
+	lsn, err := optionalInt(args, "lsn", branch.HeadLSN)
 	if err != nil {
 		return "", err
 	}

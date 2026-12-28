@@ -99,10 +99,10 @@ func NewService(db *mongo.Database, branches *branchwal.BranchService) (*Service
 	return s, nil
 }
 
-// Create pins a branch at the given LSN under a project-unique name. An
-// LSN of 0 pins the branch's current head. The LSN must lie on the
-// branch's own segment (base to head) — the same bounds as branching from
-// history.
+// Create pins a branch at the given LSN under a project-unique name. The LSN
+// must lie on the branch's own segment (base to head) — the same bounds as
+// branching from history. It is taken literally: a caller that was given no
+// LSN passes the branch's head.
 func (s *Service) Create(projectID, branchID, name string, lsn int64, note string) (*Pin, error) {
 	if name == "" {
 		return nil, errors.New("pin name must not be empty")
@@ -119,9 +119,6 @@ func (s *Service) Create(projectID, branchID, name string, lsn int64, note strin
 	}
 	if branch.ProjectID != projectID {
 		return nil, fmt.Errorf("branch %s does not belong to project %s", branchID, projectID)
-	}
-	if lsn == 0 {
-		lsn = branch.HeadLSN
 	}
 	if lsn < branch.BaseLSN || lsn > branch.HeadLSN {
 		return nil, fmt.Errorf("pin LSN %d is outside branch range [%d, %d]",

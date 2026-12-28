@@ -801,6 +801,10 @@ Where the definitions come from:
 A branch without its own record uses its nearest ancestor's definitions as
 they are now, not as they were at the fork point: indexes are not versioned.
 
+A checkout also creates the recorded collections that have no documents, for
+example a collection that was empty when it was imported, and builds their
+indexes. They count as collections in the result.
+
 When building them a checkout:
 
 - builds a TTL index without `expireAfterSeconds`, so a sandbox never deletes
@@ -1117,6 +1121,10 @@ credentials and preserves their original SCRAM authentication database via
 `authSource`. Share it only with clients trusted with the engine's database
 permissions. For other clients, provision restricted users or separate
 deployments. API bearer authentication controls access to the API only.
+
+Capture status names each branch as `project/branch`; with `-o json`, `project`
+and `branch` stand next to `branch_id`. A branch whose project no longer exists
+is shown by its ID.
 
 Capture status may include `last_captured_at`, `last_event_at`, `head_lsn` and
 `last_event_lag_ms`. Lag is the last event wall-clock-to-checkpoint sample, not

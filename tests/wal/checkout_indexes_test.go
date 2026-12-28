@@ -217,3 +217,56 @@ func TestCheckoutIndexes_QuiescedImportRecordsDefinitions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"_id_", "cat_1_price_-1", "createdAt_1", "name_text", "qty_1", "sku_1"}, indexNames(physicalIndexes(t, f.services, info.PhysicalDB, "orders")))
 }
+
+// A collection without documents has no history, but a sandbox needs it, its
+// unique index and exact capture as much as any other.
+func TestCheckoutIndexes_EmptyCollectionsAreCreated(t *testing.T) {
+	for name, load := range map[string]func(*testing.T, *followFixture){
+		"online": func(t *testing.T, f *followFixture) { f.importOnline(t, walcli.OnlineImport{}) },
+		"quiesced": func(t *testing.T, f *followFixture) {
+			_, err := f.services.ImportDatabase(t.Context(), f.sourceURI, f.source.Name(), f.project, false, 1000, true)
+			require.NoError(t, err)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			f := newFollowFixture(t, metadataDeploymentURI)
+			_, err := f.source.Collection("users").InsertOne(ctx, bson.M{"_id": 1})
+			require.NoError(t, err)
+			require.NoError(t, f.source.CreateCollection(ctx, "plain"))
+			require.NoError(t, f.source.CreateCollection(ctx, "emails"))
+			_, err = f.source.Collection("emails").Indexes().CreateOne(ctx, mongo.IndexModel{
+				Keys: bson.D{{Key: "addr", Value: 1}}, Options: options.Index().SetUnique(true)})
+			require.NoError(t, err)
+			load(t, f)
+			main := f.main(t)
+
+			info, _, err := f.services.CreateSandbox(ctx, main.ProjectID, main.ID, "agent", time.Hour, false)
+			require.NoError(t, err)
+			require.Equal(t, 1, info.Indexes)
+			sandbox := f.services.Client.Database(info.PhysicalDB)
+			specs, err := sandbox.ListCollectionSpecifications(ctx, bson.M{})
+			require.NoError(t, err)
+			var names []string
+			for _, spec := range specs {
+				names = append(names, spec.Name)
+				require.Equal(t, true, spec.Options.Lookup("changeStreamPreAndPostImages", "enabled").Boolean(), spec.Name)
+			}
+			require.ElementsMatch(t, []string{"emails", "plain", "users"}, names)
+
+			emails := sandbox.Collection("emails")
+			_, err = emails.InsertOne(ctx, bson.D{{Key: "_id", Value: 1}, {Key: "addr", Value: "a"}})
+			require.NoError(t, err)
+			_, err = emails.InsertOne(ctx, bson.D{{Key: "_id", Value: 2}, {Key: "addr", Value: "a"}})
+			require.True(t, mongo.IsDuplicateKeyError(err), "duplicate addr: %v", err)
+
+			require.NoError(t, f.services.SyncBranch(ctx, info.BranchID))
+			plan, err := f.services.Merge.Compute(info.BranchID)
+			require.NoError(t, err)
+			require.Empty(t, plan.Conflicts)
+			require.Len(t, plan.Changes, 1, "only the first insert")
+			require.Equal(t, "emails", plan.Changes[0].Collection)
+			require.Equal(t, bson.M{"_id": int32(1), "addr": "a"}, plan.Changes[0].Document)
+		})
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/argon-lab/argon/v2/pkg/walcli"
 	"github.com/spf13/cobra"
@@ -86,12 +87,23 @@ var timeTravelQueryCmd = &cobra.Command{
 		projectName, _ := cmd.Flags().GetString("project")
 		branchName, _ := cmd.Flags().GetString("branch")
 		lsn, _ := cmd.Flags().GetInt64("lsn")
+		atTime, _ := cmd.Flags().GetString("time")
 		limit, _ := cmd.Flags().GetInt("limit")
 		skip, _ := cmd.Flags().GetInt("skip")
 		collection, _ := cmd.Flags().GetString("collection")
 
 		if projectName == "" || branchName == "" {
 			return fmt.Errorf("--project and --branch are required")
+		}
+		byTime := cmd.Flags().Changed("time")
+		if byTime && cmd.Flags().Changed("lsn") {
+			return fmt.Errorf("--lsn and --time are mutually exclusive")
+		}
+		var at time.Time
+		if byTime {
+			if at, err = time.Parse(time.RFC3339, atTime); err != nil {
+				return fmt.Errorf("invalid --time (want RFC3339, e.g. 2026-07-07T12:00:00Z): %w", err)
+			}
 		}
 		if collection == "" && (cmd.Flags().Changed("limit") || cmd.Flags().Changed("skip")) {
 			return fmt.Errorf("--limit and --skip require --collection")
@@ -121,7 +133,12 @@ var timeTravelQueryCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if !cmd.Flags().Changed("lsn") {
+		if byTime {
+			lsn, err = services.TimeTravel.FindLSNAtTime(branch, at)
+			if err != nil {
+				return fmt.Errorf("failed to resolve time to LSN: %w", err)
+			}
+		} else if !cmd.Flags().Changed("lsn") {
 			lsn = branch.HeadLSN
 		}
 		if collection != "" {
@@ -140,8 +157,10 @@ var timeTravelQueryCmd = &cobra.Command{
 				for _, id := range page {
 					documents[id] = state[id]
 				}
-				response := map[string]any{"lsn": lsn, "collection": collection, "total": total, "documents": documents}
-				if canonical {
+				response := map[string]any{"lsn": lsn, "collection": collection, "total": total}
+				if !canonical {
+					response["documents"] = plainDocuments(documents)
+				} else {
 					var paths []string
 					encoded, err := encodeTimeTravelDocuments(documents, &paths, "documents")
 					if err != nil {
@@ -160,7 +179,7 @@ var timeTravelQueryCmd = &cobra.Command{
 			}
 			enc := json.NewEncoder(cmd.OutOrStdout())
 			for _, id := range page {
-				if err := enc.Encode(state[id]); err != nil {
+				if err := enc.Encode(walcli.PlainDocument(state[id])); err != nil {
 					return err
 				}
 			}
@@ -172,8 +191,14 @@ var timeTravelQueryCmd = &cobra.Command{
 				return err
 			}
 			if jsonOutput(cmd) {
-				response := map[string]any{"lsn": lsn, "collections": state}
-				if canonical {
+				response := map[string]any{"lsn": lsn}
+				if !canonical {
+					collections := make(map[string]map[string]bson.M, len(state))
+					for name, documents := range state {
+						collections[name] = plainDocuments(documents)
+					}
+					response["collections"] = collections
+				} else {
 					collections := make(map[string]map[string]json.RawMessage, len(state))
 					var paths []string
 					for _, name := range slices.Sorted(maps.Keys(state)) {
@@ -204,6 +229,14 @@ var timeTravelQueryCmd = &cobra.Command{
 	},
 }
 
+func plainDocuments(documents map[string]bson.M) map[string]bson.M {
+	out := make(map[string]bson.M, len(documents))
+	for id, doc := range documents {
+		out[id] = walcli.PlainDocument(doc)
+	}
+	return out
+}
+
 func encodeTimeTravelDocuments(documents map[string]bson.M, paths *[]string, path ...string) (map[string]json.RawMessage, error) {
 	out := make(map[string]json.RawMessage, len(documents))
 	for _, id := range slices.Sorted(maps.Keys(documents)) {
@@ -226,6 +259,7 @@ func init() {
 	timeTravelQueryCmd.Flags().StringP("project", "p", "", "Project name (required)")
 	timeTravelQueryCmd.Flags().StringP("branch", "b", "main", "Branch name")
 	timeTravelQueryCmd.Flags().Int64("lsn", 0, "LSN to query (defaults to branch head if omitted)")
+	timeTravelQueryCmd.Flags().String("time", "", "Query the state as of this RFC3339 time instead of an LSN")
 	timeTravelQueryCmd.Flags().Int("limit", 50, "Maximum documents to return with --collection (1 to 500)")
 	timeTravelQueryCmd.Flags().Int("skip", 0, "Documents to skip with --collection")
 	timeTravelQueryCmd.Flags().StringP("collection", "c", "", "Collection name")

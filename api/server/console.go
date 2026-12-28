@@ -435,8 +435,12 @@ func (r *Router) timeTravelQuery(c *gin.Context) {
 		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
-	response := gin.H{"lsn": lsn, "collection": collection, "total": total, "documents": documents}
+	response := gin.H{"lsn": lsn, "collection": collection, "total": total}
 	if !canonical {
+		for i, doc := range documents {
+			documents[i] = walcli.PlainDocument(doc)
+		}
+		response["documents"] = documents
 		c.JSON(http.StatusOK, response)
 		return
 	}
