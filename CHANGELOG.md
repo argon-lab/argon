@@ -11,6 +11,13 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Fixed
+
+- Checking out a branch that is already checked out no longer reports 0
+  collections and 0 documents. The CLI prints `Already checked out`, and
+  `argon checkout -o json` and the REST endpoint answer
+  `"already_checked_out": true` without the counts.
+
 ## [2.14.1] - 2026-12-28
 
 ### Fixed
