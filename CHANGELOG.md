@@ -11,11 +11,27 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Added
+
+- `argon time-travel query --time T` reads a branch as of an RFC 3339
+  timestamp, like `restore` and `pin create`. The output gives the LSN it used.
+
 ### Changed
 
 - `argon status` and `argon doctor` name the project and branch of each
   capture instead of its branch ID. With `-o json`, `capture_last_reported`
   has `project` and `branch` next to `branch_id`.
+
+### Fixed
+
+- Checking out a branch that is already checked out no longer reports 0
+  collections and 0 documents. The CLI prints `Already checked out`, and
+  `argon checkout -o json` and the REST endpoint answer
+  `"already_checked_out": true` without the counts.
+- An undo on a checked-out branch is recorded as actor `undo`, as on a
+  released one, instead of the capture's own actor (`ingest`). `undo --actor
+  ingest` no longer selects the writes of an earlier undo. The entries of an
+  undone merge carry its plan in metadata `undone_merge_plan` (#342).
 
 ## [2.14.1] - 2026-12-28
 

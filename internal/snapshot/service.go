@@ -194,6 +194,9 @@ func (s *Service) storeCollectionChunks(ctx context.Context, branch *wal.Branch,
 	}
 
 	return &Snapshot{
+		// Set the ID before the insert: MongoDB would otherwise pick it, and
+		// the returned struct would keep the zero value.
+		ID:                 primitive.NewObjectID(),
 		ProjectID:          branch.ProjectID,
 		BranchID:           branch.ID,
 		Collection:         collection.name,
