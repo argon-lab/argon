@@ -116,6 +116,14 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- MCP tools now refuse arguments that do not fit their schema, before they touch
+  the database: an unknown name, a required argument that is missing or blank,
+  and a value of the wrong type. These used to be read as "not given", so
+  `argon_undo` without `branch` reverted writes on `main`, a misspelled
+  `dry_run` applied the undo, and `argon_connect` without `branch` returned a
+  writable connection string for `main`. The published schemas now say
+  `additionalProperties: false`.
+  ([#338](https://github.com/argon-lab/argon/issues/338))
 - New projects, branches, sandboxes and pins can no longer be named `.` or
   `..`. HTTP clients resolve those path segments, so deleting a branch named
   `..` over REST or from the Python SDK became a request to delete its project.
