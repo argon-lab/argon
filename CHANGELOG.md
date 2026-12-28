@@ -11,6 +11,11 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Added
+
+- `argon time-travel query --time T` reads a branch as of an RFC 3339
+  timestamp, like `restore` and `pin create`. The output gives the LSN it used.
+
 ## [2.14.0] - 2026-12-28
 
 MCP tools refuse arguments they do not recognize instead of ignoring them, and
