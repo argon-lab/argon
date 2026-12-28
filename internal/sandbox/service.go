@@ -284,29 +284,25 @@ func (s *Service) Keep(ctx context.Context, branchID string) error {
 // Discard releases and deletes a sandbox immediately, including one that
 // Keep made permanent. It refuses a branch that was never a sandbox.
 func (s *Service) Discard(ctx context.Context, branchID string) error {
-	branch, err := s.branches.GetBranchByID(branchID)
-	if err != nil {
-		return fmt.Errorf("sandbox not found: %w", branchwal.NotFound(err))
-	}
-	if !branch.IsSandbox() {
-		return fmt.Errorf("branch %s is not a sandbox: to delete it, use argon branches delete", branch.Name)
-	}
-	return s.discard(ctx, branchID, nil)
+	return s.discard(ctx, branchID, nil, true)
 }
 
 // DeleteBranch releases and deletes any branch, sandbox or not. Deletion
 // reclaims its WAL entries and snapshots through the branch delete hook.
 func (s *Service) DeleteBranch(ctx context.Context, branchID string) error {
-	return s.discard(ctx, branchID, nil)
+	return s.discard(ctx, branchID, nil, false)
 }
 
-func (s *Service) discard(ctx context.Context, branchID string, expiredBefore *time.Time) error {
+func (s *Service) discard(ctx context.Context, branchID string, expiredBefore *time.Time, sandboxOnly bool) error {
 	// Another discard, or the sweeper, may remove the sandbox at any of
 	// these steps; each then answers "branch not found", not the driver's
 	// "no documents".
 	branch, err := s.branches.GetBranchByID(branchID)
 	if err != nil {
 		return fmt.Errorf("sandbox not found: %w", branchwal.NotFound(err))
+	}
+	if sandboxOnly && !branch.IsSandbox() {
+		return fmt.Errorf("branch %s is not a sandbox: to delete it, use argon branches delete", branch.Name)
 	}
 	if err := s.branches.RequireDeletable(branchID); err != nil {
 		if expiredBefore != nil && errors.Is(err, branchwal.ErrBranchHasChildren) {
@@ -400,7 +396,7 @@ func (s *Service) Sweep(ctx context.Context, projectID string) (*SweepReport, er
 		if !branch.IsExpired(now) {
 			continue
 		}
-		if err := s.discard(ctx, branch.ID, &now); errors.Is(err, errKeptForChildren) {
+		if err := s.discard(ctx, branch.ID, &now, true); errors.Is(err, errKeptForChildren) {
 			// Listed now, not from the snapshot: a child may have been
 			// forked since the sweep began.
 			names := s.childNames(projectID, branch.ID)
