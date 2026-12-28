@@ -11,20 +11,25 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
-### Changed
-
-- REST endpoints that decode JSON now return HTTP 400 for unknown fields
-  or extra data after the first JSON value. Remove unused keys from request
-  bodies. For example, sandbox creation accepts `credential` and
-  `ttl_minutes`, not `credentials` or `ttl_seconds`. Optional bodies can still
-  be empty. Checkout validates its request before creating a database (#337).
-
 ### Fixed
 
 - Checking out a branch that is already checked out no longer reports 0
   collections and 0 documents. The CLI prints `Already checked out`, and
   `argon checkout -o json` and the REST endpoint answer
   `"already_checked_out": true` without the counts.
+
+## [2.14.1] - 2026-12-28
+
+### Fixed
+
+- REST endpoints that decode JSON now return HTTP 400 for unknown fields
+  or extra data after the first JSON value. Remove unused keys from request
+  bodies. For example, sandbox creation accepts `credential` and
+  `ttl_minutes`. In 2.14.0, sending `credentials` (plural) could return a
+  connection string with the engine's MongoDB credentials. Use
+  `"credential": true` to request a sandbox-scoped user. Check existing
+  callers for `credentials` or `ttl_seconds`. Optional bodies can still
+  be empty. Checkout validates its request before creating a database (#337).
 
 ## [2.14.0] - 2026-12-28
 
@@ -1696,7 +1701,9 @@ project's first commit is 2025-05-27 — and have been removed. Performance
 numbers now live only in the reproducible benchmark suite
 (https://github.com/argon-lab/benchmarks).
 
-[Unreleased]: https://github.com/argon-lab/argon/compare/v2.4.1...HEAD
+[Unreleased]: https://github.com/argon-lab/argon/compare/v2.14.1...HEAD
+[2.14.1]: https://github.com/argon-lab/argon/releases/tag/v2.14.1
+[2.14.0]: https://github.com/argon-lab/argon/releases/tag/v2.14.0
 [2.4.1]: https://github.com/argon-lab/argon/releases/tag/v2.4.1
 [2.4.0]: https://github.com/argon-lab/argon/releases/tag/v2.4.0
 [2.3.3]: https://github.com/argon-lab/argon/releases/tag/v2.3.3
