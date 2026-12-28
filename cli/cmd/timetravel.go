@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/argon-lab/argon/v2/pkg/walcli"
 	"github.com/spf13/cobra"
@@ -86,12 +87,23 @@ var timeTravelQueryCmd = &cobra.Command{
 		projectName, _ := cmd.Flags().GetString("project")
 		branchName, _ := cmd.Flags().GetString("branch")
 		lsn, _ := cmd.Flags().GetInt64("lsn")
+		atTime, _ := cmd.Flags().GetString("time")
 		limit, _ := cmd.Flags().GetInt("limit")
 		skip, _ := cmd.Flags().GetInt("skip")
 		collection, _ := cmd.Flags().GetString("collection")
 
 		if projectName == "" || branchName == "" {
 			return fmt.Errorf("--project and --branch are required")
+		}
+		byTime := cmd.Flags().Changed("time")
+		if byTime && cmd.Flags().Changed("lsn") {
+			return fmt.Errorf("--lsn and --time are mutually exclusive")
+		}
+		var at time.Time
+		if byTime {
+			if at, err = time.Parse(time.RFC3339, atTime); err != nil {
+				return fmt.Errorf("invalid --time (want RFC3339, e.g. 2026-07-07T12:00:00Z): %w", err)
+			}
 		}
 
 		services, err := newCommandServices(cmd)
@@ -115,7 +127,12 @@ var timeTravelQueryCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if !cmd.Flags().Changed("lsn") {
+		if byTime {
+			lsn, err = services.TimeTravel.FindLSNAtTime(branch, at)
+			if err != nil {
+				return fmt.Errorf("failed to resolve time to LSN: %w", err)
+			}
+		} else if !cmd.Flags().Changed("lsn") {
 			lsn = branch.HeadLSN
 		}
 		if collection != "" {
@@ -239,6 +256,7 @@ func init() {
 	timeTravelQueryCmd.Flags().StringP("project", "p", "", "Project name (required)")
 	timeTravelQueryCmd.Flags().StringP("branch", "b", "main", "Branch name")
 	timeTravelQueryCmd.Flags().Int64("lsn", 0, "LSN to query (defaults to branch head if omitted)")
+	timeTravelQueryCmd.Flags().String("time", "", "Query the state as of this RFC3339 time instead of an LSN")
 	timeTravelQueryCmd.Flags().Int("limit", 50, "Maximum documents to return with --collection (up to 500)")
 	timeTravelQueryCmd.Flags().Int("skip", 0, "Documents to skip with --collection")
 	timeTravelQueryCmd.Flags().StringP("collection", "c", "", "Collection name")

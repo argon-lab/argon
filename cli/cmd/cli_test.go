@@ -351,6 +351,21 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 	if pin["lsn"].(float64) <= 0 {
 		t.Fatal("pin did not capture seeded data")
 	}
+	t.Run("pin create takes LSN 0 literally", func(t *testing.T) {
+		zero := call("pin", "create", "-p", project, "--name", "start", "--lsn", "0")["pin"].(map[string]any)
+		if zero["lsn"] != float64(0) {
+			t.Errorf("--lsn 0 pinned LSN %v", zero["lsn"])
+		}
+		call("branches", "create", "zero-fork", "-p", project)
+		_, stderr, err := invokeCLI(t, uri, "pin", "create", "-p", project, "-b", "zero-fork", "--name", "fork-start", "--lsn", "0")
+		if err == nil || !strings.Contains(stderr, "outside branch range") {
+			t.Errorf("--lsn 0 on a fork: %v %s", err, stderr)
+		}
+		_, stderr, err = invokeCLI(t, uri, "pin", "create", "-p", project, "--name", "both", "--lsn", "0", "--time", "2026-01-01T00:00:00Z")
+		if err == nil || !strings.Contains(stderr, "mutually exclusive") {
+			t.Errorf("--lsn 0 with --time: %v %s", err, stderr)
+		}
+	})
 	t.Run("collection query prints one document per line in key order", func(t *testing.T) {
 		out, stderr, err := invokeCLI(t, uri, "time-travel", "query", "-p", project, "--lsn", fmtLSN(pin["lsn"].(float64)), "-c", "accounts")
 		if err != nil {

@@ -11,8 +11,18 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Added
+
+- `argon time-travel query --time T` reads a branch as of an RFC 3339
+  timestamp, like `restore` and `pin create`. The output gives the LSN it used.
+
 ### Fixed
 
+- A checkout or sandbox contains the collections that were empty when they were
+  imported, with their indexes. They were missing, so a sandbox accepted
+  documents that a unique index on the source refuses. `N collection(s)` in the
+  CLI and the REST response counts them. This works for existing imports made
+  by 2.11.0 or later, too (#346).
 - Checking out a branch that is already checked out no longer reports 0
   collections and 0 documents. The CLI prints `Already checked out`, and
   `argon checkout -o json` and the REST endpoint answer
@@ -21,6 +31,9 @@ entry — a synchronization barrier, not in-proxy capture).
   released one, instead of the capture's own actor (`ingest`). `undo --actor
   ingest` no longer selects the writes of an earlier undo. The entries of an
   undone merge carry its plan in metadata `undone_merge_plan` (#342).
+- Pinning LSN 0 (`argon pin create --lsn 0`, REST `"lsn": 0` and the MCP tool
+  `argon_pin_create`) pins LSN 0. It pinned the current head instead. On a
+  fork, where LSN 0 is outside the branch's range, it is refused.
 - Plain JSON shows an embedded document in `_id` as an object with its fields
   in order. It was a list of `Key`/`Value` pairs in `time-travel query`,
   `diff` and `undo --dry-run` on the CLI, and in the time-travel, diff and

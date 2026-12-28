@@ -244,8 +244,12 @@ misread a literal key as a typed value.
 
 ```
 argon time-travel info  -p P -b B
-argon time-travel query -p P -b B [--lsn N] [-c collection [--limit N] [--skip N]]
-    Omit --lsn to query the current branch head; --lsn 0 still selects LSN zero.
+argon time-travel query -p P -b B [--lsn N | --time T] [-c collection [--limit N] [--skip N]]
+    Omit both to query the current branch head; --lsn 0 still selects LSN zero.
+    --time takes an RFC 3339 timestamp and reads the last write at or before it,
+    for example --time 2026-07-07T14:00:00Z. The output gives the LSN it used,
+    so --lsn can repeat the same read. A time in the future or before the
+    branch's first entry is refused.
     Without -c, list document counts by collection. With -c, print one JSON
     document per line in storage-key order, after skipping --skip documents
     (default 0). Return up to --limit documents (default 50, maximum 500).
@@ -406,6 +410,8 @@ and reports `"written_to_source": false`.
 
 ```
 argon pin create  -p P [-b B] --name N [--lsn L | --time T] [--note …]
+    Omit both to pin the current branch head; --lsn 0 pins LSN zero, the empty
+    starting state of main. On a fork, LSN zero is outside the branch's range.
 argon pin list    -p P
 argon pin delete  -p P --name N
 argon pin branch  -p P --name N --as NEW       durable branch from the pin
