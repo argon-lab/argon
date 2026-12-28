@@ -69,6 +69,13 @@ func TestBranchWorksWhileItsParentIsDegraded(t *testing.T) {
 	}
 	run("time-travel", "info", "-b", "work")
 	run("pin", "create", "-b", "work", "--name", "base")
+	if err := json.Unmarshal([]byte(run("checkout", "-b", "work", "-o", "json")), &checkout); err != nil {
+		t.Fatal(err)
+	}
+	physical = append(physical, checkout.DB)
+	if _, err := services.Client.Database(checkout.DB).Collection("users").InsertOne(ctx, bson.M{"_id": "u2"}); err != nil {
+		t.Fatal(err)
+	}
 	run("snapshot", "create", "-b", "work")
 	run("branches", "create", "next", "--from", "work")
 	for _, args := range [][]string{{"diff"}, {"merge", "preview"}} {
