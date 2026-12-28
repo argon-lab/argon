@@ -12,11 +12,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/argon-lab/argon/v2/internal/wal"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -89,6 +92,40 @@ func (s *Store) Resolve(ctx context.Context, branch *wal.Branch, collection stri
 		}
 	}
 	return nil, false, nil
+}
+
+// Collections names the collections that have a record on branch or one of its
+// ancestors, sorted. An import records every collection, so the list also has
+// those without documents or indexes.
+func (s *Store) Collections(ctx context.Context, branch *wal.Branch, lookup Lookup) ([]string, error) {
+	seen := map[string]bool{}
+	for b, depth := branch, 0; b != nil; depth++ {
+		if depth > 1000 {
+			return nil, errors.New("branch ancestry is longer than 1000")
+		}
+		// A range on _id, because a filter on _id.b cannot use its index.
+		cursor, err := s.coll.Find(ctx, bson.M{"_id": bson.M{
+			"$gte": bson.D{{Key: "b", Value: b.ID}, {Key: "c", Value: ""}},
+			"$lt":  bson.D{{Key: "b", Value: b.ID}, {Key: "c", Value: primitive.MaxKey{}}},
+		}}, options.Find().SetProjection(bson.M{"_id": 1}))
+		if err != nil {
+			return nil, fmt.Errorf("list recorded collections: %w", err)
+		}
+		var records []record
+		if err := cursor.All(ctx, &records); err != nil {
+			return nil, fmt.Errorf("list recorded collections: %w", err)
+		}
+		for _, r := range records {
+			seen[r.ID.Collection] = true
+		}
+		if b.ParentID == "" {
+			break
+		}
+		if b, err = lookup(b.ParentID); err != nil {
+			return nil, err
+		}
+	}
+	return slices.Sorted(maps.Keys(seen)), nil
 }
 
 // Created records indexes built on a collection of branch, replacing any
