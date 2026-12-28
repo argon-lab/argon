@@ -178,7 +178,7 @@ func toolDescriptors() []map[string]interface{} {
 				"collection": str("Collection to read"),
 				"lsn":        num("LSN to read at (default: the branch head)"),
 				"skip":       num("Documents to skip (default 0)"),
-				"limit":      num("Most documents to return (default 50, at most 500)"),
+				"limit":      num("Most documents to return, 1 to 500 (default 50)"),
 			}),
 		},
 		{
@@ -571,7 +571,10 @@ func toolTimeTravelQuery(ctx context.Context, s *Server, args map[string]interfa
 	if err != nil {
 		return "", err
 	}
-	page, total := s.services.TimeTravel.PageDocuments(docsByID, skip, limit)
+	page, total, err := s.services.TimeTravel.PageDocuments(docsByID, skip, limit)
+	if err != nil {
+		return "", err
+	}
 	documents := make([]json.RawMessage, 0, len(page))
 	for _, doc := range page {
 		raw, err := sortedExtJSON(doc)

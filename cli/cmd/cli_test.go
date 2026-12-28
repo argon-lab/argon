@@ -424,6 +424,29 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 			t.Fatalf("default page: got %d lines and stderr %q, want 50 lines and showing 50 of 51 documents", len(lines), stderr)
 		}
 	})
+	t.Run("time travel refuses a page out of range", func(t *testing.T) {
+		for _, tc := range []struct{ flag, value, want string }{
+			{"--limit", "0", "limit must be between 1 and 500"},
+			{"--limit", "-1", "limit must be between 1 and 500"},
+			{"--limit", "501", "limit must be between 1 and 500"},
+			{"--skip", "-1", "skip must be at least 0"},
+		} {
+			_, stderr, err := invokeCLI(t, uri, "time-travel", "query", "-p", project, "-c", "pagination", tc.flag, tc.value)
+			if err == nil || !strings.Contains(stderr, tc.want) {
+				t.Errorf("%s %s: want %q, got %v %s", tc.flag, tc.value, tc.want, err, stderr)
+			}
+			_, stderr, err = invokeCLI(t, uri, "time-travel", "query", "-p", project, tc.flag, "1")
+			if err == nil || !strings.Contains(stderr, "require --collection") {
+				t.Errorf("%s without --collection: %v %s", tc.flag, err, stderr)
+			}
+		}
+		for limit, want := range map[string]string{"1": "showing 1 of 51", "500": "showing 51 of 51"} {
+			_, stderr, err := invokeCLI(t, uri, "time-travel", "query", "-p", project, "-c", "pagination", "--limit", limit)
+			if err != nil || !strings.Contains(stderr, want) {
+				t.Errorf("--limit %s: want %q, got %v %s", limit, want, err, stderr)
+			}
+		}
+	})
 	t.Run("time travel summary defaults to head", func(t *testing.T) {
 		state := call("time-travel", "query", "-p", project)
 		if state["lsn"] != pin["lsn"] {

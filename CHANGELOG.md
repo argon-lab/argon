@@ -26,6 +26,10 @@ entry — a synchronization barrier, not in-proxy capture).
 - `argon status` and `argon doctor` name the project and branch of each
   capture instead of its branch ID. With `-o json`, `capture_last_reported`
   has `project` and `branch` next to `branch_id`.
+- `time-travel query` refuses a `limit` outside 1–500 and a negative `skip` on
+  the CLI, over REST (400) and in the MCP tool `argon_time_travel_query`. It
+  used 500 and 0 instead without saying so. On the CLI, `--limit` and `--skip`
+  without `--collection` are refused, too.
 
 ### Fixed
 

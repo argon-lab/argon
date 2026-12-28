@@ -117,7 +117,7 @@ func TestTimeTravelQuery(t *testing.T) {
 	assert.Equal(t, map[string]any{"$oid": oid.Hex()}, doc["_id"])
 	assert.Equal(t, map[string]any{"$date": "2026-01-02T03:04:05Z"}, doc["at"])
 
-	// Paging: a default of 50, a cap of 500, and REST's reading of skip.
+	// Paging: a default of 50 and the bounds REST has.
 	var docs []any
 	for i := 0; i < 600; i++ {
 		docs = append(docs, bson.M{"_id": fmt.Sprintf("d%04d", i)})
@@ -138,12 +138,19 @@ func TestTimeTravelQuery(t *testing.T) {
 		return reply
 	}
 	assert.Len(t, page(map[string]any{}).Documents, 50, "default limit")
-	assert.Len(t, page(map[string]any{"limit": 100000}).Documents, 500, "limit is capped")
-	assert.Len(t, page(map[string]any{"limit": 0}).Documents, 500, "REST treats a limit below 1 as the cap")
+	assert.Len(t, page(map[string]any{"limit": 1}).Documents, 1)
+	assert.Len(t, page(map[string]any{"limit": 500}).Documents, 500)
+	for _, args := range []map[string]any{{"limit": 0}, {"limit": -1}, {"limit": 501}} {
+		_, text, failed := query(args)
+		assert.True(t, failed, "%v: %s", args, text)
+		assert.Contains(t, text, "limit must be between 1 and 500")
+	}
+	_, text, failed = query(map[string]any{"skip": -1})
+	assert.True(t, failed, text)
+	assert.Contains(t, text, "skip must be at least 0")
 	last := page(map[string]any{"skip": 590, "limit": 50})
 	assert.Len(t, last.Documents, 10)
 	assert.JSONEq(t, `{"_id":"d0599"}`, string(last.Documents[9]))
-	assert.Len(t, page(map[string]any{"skip": -5, "limit": 3}).Documents, 3, "a negative skip counts as 0")
 	assert.Empty(t, page(map[string]any{"skip": 9999}).Documents)
 
 	// Invalid arguments and errors the REST endpoint also reports.
