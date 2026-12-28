@@ -18,6 +18,11 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- A checkout or sandbox contains the collections that were empty when they were
+  imported, with their indexes. They were missing, so a sandbox accepted
+  documents that a unique index on the source refuses. `N collection(s)` in the
+  CLI and the REST response counts them. This works for existing imports made
+  by 2.11.0 or later, too (#346).
 - `argon sandbox discard`, `DELETE /sandboxes/{branch}` and
   `argon_sandbox_discard` refuse a branch that was never a sandbox. Before,
   they deleted any branch except `main`. Sandboxes are now marked, and the
@@ -32,6 +37,9 @@ entry — a synchronization barrier, not in-proxy capture).
   released one, instead of the capture's own actor (`ingest`). `undo --actor
   ingest` no longer selects the writes of an earlier undo. The entries of an
   undone merge carry its plan in metadata `undone_merge_plan` (#342).
+- Pinning LSN 0 (`argon pin create --lsn 0`, REST `"lsn": 0` and the MCP tool
+  `argon_pin_create`) pins LSN 0. It pinned the current head instead. On a
+  fork, where LSN 0 is outside the branch's range, it is refused.
 
 ## [2.14.1] - 2026-12-28
 
