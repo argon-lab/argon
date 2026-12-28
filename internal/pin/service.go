@@ -53,6 +53,10 @@ type Pin struct {
 // API, the console or the SDK.
 var ErrPinNameSlash = errors.New("pin name must not contain '/'")
 
+// ErrPinNameDot reports a pin named "." or "..". Clients resolve those path
+// segments, so deleting such a pin over HTTP would address its project.
+var ErrPinNameDot = errors.New(`pin name must not be "." or ".."`)
+
 const collectionName = "wal_pins"
 
 // Service manages pins.
@@ -105,6 +109,9 @@ func (s *Service) Create(projectID, branchID, name string, lsn int64, note strin
 	}
 	if strings.Contains(name, "/") {
 		return nil, ErrPinNameSlash
+	}
+	if wal.IsDotSegment(name) {
+		return nil, ErrPinNameDot
 	}
 	branch, err := s.branches.GetBranchByID(branchID)
 	if err != nil {

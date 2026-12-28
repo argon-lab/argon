@@ -13,3 +13,12 @@ func TestCreateRejectsSlashInName(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateRejectsDotSegments(t *testing.T) {
+	s := &Service{}
+	for _, name := range []string{".", ".."} {
+		if _, err := s.Create("project", "branch", name, 0, ""); !errors.Is(err, ErrPinNameDot) {
+			t.Errorf("Create(%q) err = %v, want ErrPinNameDot", name, err)
+		}
+	}
+}

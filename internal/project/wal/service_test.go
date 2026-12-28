@@ -31,6 +31,23 @@ func TestCreateProjectRejectsSlashInName(t *testing.T) {
 	}
 }
 
+func TestProjectNameRejectsDotSegments(t *testing.T) {
+	s := &ProjectService{}
+	for _, name := range []string{".", ".."} {
+		if _, err := s.CreateProject(name); !errors.Is(err, wal.ErrProjectNameDot) {
+			t.Errorf("CreateProject(%q) err = %v, want ErrProjectNameDot", name, err)
+		}
+		if _, err := s.BeginImport(context.Background(), name); !errors.Is(err, wal.ErrProjectNameDot) {
+			t.Errorf("BeginImport(%q) err = %v, want ErrProjectNameDot", name, err)
+		}
+	}
+	for _, name := range []string{"...", ".hidden", "v1..2", "a."} {
+		if err := validateProjectName(name); err != nil {
+			t.Errorf("validateProjectName(%q) = %v, want nil", name, err)
+		}
+	}
+}
+
 func TestBeginImportRejectsInvalidNamesBeforeTouchingTheDatabase(t *testing.T) {
 	s := &ProjectService{}
 	for name, want := range map[string]error{"a/b": wal.ErrProjectNameSlash, "/": wal.ErrProjectNameSlash, " ": wal.ErrProjectNameEmpty, "": wal.ErrProjectNameEmpty} {

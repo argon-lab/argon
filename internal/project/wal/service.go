@@ -72,6 +72,9 @@ func validateProjectName(name string) error {
 	if strings.Contains(name, "/") {
 		return wal.ErrProjectNameSlash
 	}
+	if wal.IsDotSegment(name) {
+		return wal.ErrProjectNameDot
+	}
 	return nil
 }
 

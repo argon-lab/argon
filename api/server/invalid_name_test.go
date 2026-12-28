@@ -13,9 +13,12 @@ func TestInvalidNameIsABadRequest(t *testing.T) {
 	for _, err := range []error{
 		walcli.ErrBranchNameEmpty,
 		walcli.ErrBranchNameSlash,
+		walcli.ErrBranchNameDot,
 		walcli.ErrProjectNameEmpty,
 		walcli.ErrProjectNameSlash,
+		walcli.ErrProjectNameDot,
 		walcli.ErrPinNameSlash,
+		walcli.ErrPinNameDot,
 		fmt.Errorf("create sandbox: %w", walcli.ErrBranchNameSlash),
 	} {
 		if !isInvalidName(err) {
