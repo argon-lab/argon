@@ -22,6 +22,7 @@ import (
 	"github.com/argon-lab/argon/v2/internal/checkout"
 	"github.com/argon-lab/argon/v2/internal/dberr"
 	"github.com/argon-lab/argon/v2/internal/indexspec"
+	"github.com/argon-lab/argon/v2/internal/source"
 	"github.com/argon-lab/argon/v2/internal/wal"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -211,15 +212,23 @@ func (s *Service) runStream(ctx context.Context, branchID string, cfg runConfig,
 	if actorResult.MatchedCount != 1 {
 		return &ConfigurationError{"capture actor differs from this branch's persisted label; use its existing actor or create a new sandbox for a new run"}
 	}
-	collections, err := physical.ListCollectionNames(ctx, bson.M{})
+	collections, err := physical.ListCollectionSpecifications(ctx, bson.M{})
 	if err != nil {
 		return err
 	}
 	for _, collection := range collections {
-		if collection == barrierCollection || collection == wal.MergeMarkerCollection {
+		if collection.Name == barrierCollection || collection.Name == wal.MergeMarkerCollection {
 			continue
 		}
-		if err := s.ensurePrePostImages(ctx, physical, collection); err != nil {
+		// Views hold no documents, and change streams do not report system.*
+		// collections such as system.views, which lists the views.
+		if collection.Type == "view" || source.SkipCollection(collection.Name) {
+			continue
+		}
+		if collection.Type == "timeseries" {
+			return timeSeriesError(collection.Name)
+		}
+		if err := s.ensurePrePostImages(ctx, physical, collection.Name); err != nil {
 			return imageSetupError(err)
 		}
 	}
@@ -537,11 +546,25 @@ func (s *Service) convertEvent(ctx context.Context, physical *mongo.Database, br
 		return entry, nil
 
 	case "drop", "dropDatabase", "rename":
+		// A view has no collection UUID; every collection has one. Dropping a
+		// view loses no documents.
+		if event.OperationType == "drop" && raw.Lookup("collectionUUID").Type == 0 {
+			return nil, nil
+		}
 		// Collection-level DDL carries no document images; representing it
 		// would need dedicated WAL operations, which do not exist. Loud,
 		// not silent:
 		return nil, &CaptureError{Message: fmt.Sprintf("%s on %s is not captured; branch history is incomplete", event.OperationType, event.NS.Collection)}
 	case "create":
+		// A time-series collection is a view on its system.buckets.*
+		// collection, where the measurements are. Any other view only shows
+		// documents that are captured in the collection they belong to.
+		if on, ok := event.OperationDescription.Lookup("viewOn").StringValueOK(); ok {
+			if strings.HasPrefix(on, "system.buckets.") {
+				return nil, timeSeriesError(event.NS.Collection)
+			}
+			return nil, nil
+		}
 		if err := s.ensurePrePostImages(ctx, physical, event.NS.Collection); err != nil {
 			return nil, imageSetupError(err)
 		}
@@ -575,6 +598,10 @@ func (s *Service) ensurePrePostImages(ctx context.Context, physical *mongo.Datab
 	s.seen[key] = true
 	s.seenMu.Unlock()
 	return nil
+}
+
+func timeSeriesError(collection string) error {
+	return &CaptureError{Message: fmt.Sprintf("time-series collection %s is not supported in a branch: change streams do not report its measurements; branch history is incomplete", collection)}
 }
 
 func imageSetupError(err error) error {

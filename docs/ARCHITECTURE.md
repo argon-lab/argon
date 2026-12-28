@@ -942,12 +942,15 @@ maps, where the later value wins, so the state is correct either way.
 
 Document insert/update/replace/delete operations are versioned. Collection
 rename/drop/database-drop is unsupported and produces persisted `degraded`
-health. Validators and collection options are executed by mongod but are not
-versioned or reproduced by a later checkout. Index builds and drops are
-recorded for the branch and built by its later checkouts and its
-descendants' (from 2.11.0); they are not versioned. Missing delete pre-images
-make undo unrecoverable for those documents. Observe the capture health rather
-than assuming a running process implies complete history.
+health, and so does creating a time-series collection. Views can be created,
+changed and dropped freely. They hold no documents, so they are not recorded,
+and a fork or a later checkout does not have them. Validators and collection
+options are executed by mongod but are not versioned or reproduced by a later
+checkout. Index builds and drops are recorded for the branch and built by its
+later checkouts and its descendants' (from 2.11.0); they are not versioned.
+Missing delete pre-images make undo unrecoverable for those documents. Observe
+the capture health rather than assuming a running process implies complete
+history.
 
 Repeated checkout returns an existing live database without rebuilding it.
 Before release, stop application writers; release drains through a durable
