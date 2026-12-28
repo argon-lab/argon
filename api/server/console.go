@@ -575,7 +575,7 @@ func (r *Router) extendSandbox(c *gin.Context) {
 	var body struct {
 		TTLMinutes float64 `json:"ttl_minutes" binding:"required"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil {
+	if err := bindJSON(c, &body); err != nil {
 		abortBindErr(c, err, &body)
 		return
 	}
