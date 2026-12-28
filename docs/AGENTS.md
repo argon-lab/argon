@@ -34,6 +34,12 @@ access only to this sandbox. Set `"credential": true` in the
 for the same result. Save the URI from the create response. Argon returns
 the password once. See [required MongoDB roles](OPERATIONS.md#exposure-and-credentials).
 
+When creating a sandbox over REST, send a single JSON object such as
+`{"credential":true,"ttl_minutes":10}`. Check the response before sharing
+the URI. Unknown fields return HTTP 400. On 2.14.0 and earlier, a misspelling
+such as `credentials` is silently ignored and the URI can carry the engine's
+own access.
+
 MCP and REST sandboxes wait for capture readiness and drain before returning
 URIs. Their server processes also sweep expired sandboxes every minute. With
 the bare CLI, add `--watch --actor <run-label>` to `sandbox create` (or keep
