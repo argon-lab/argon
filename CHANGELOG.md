@@ -171,6 +171,12 @@ entry — a synchronization barrier, not in-proxy capture).
   `0001-01-01T00:00:00Z`, the same fix
   [#286](https://github.com/argon-lab/argon/issues/286) made for
   `GET /api/v1/status/ingesters`.
+- Creating or dropping a view in a checked-out branch or a sandbox no longer
+  stops its capture. A branch that stopped for this reason resumes from where
+  it stopped, as long as the oplog still holds that position. Views are not
+  recorded, so forks and later checkouts do not have them. A time-series
+  collection is still unsupported, and the error now says so.
+  ([#333](https://github.com/argon-lab/argon/issues/333))
 
 ### Security
 
