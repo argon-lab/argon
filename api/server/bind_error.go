@@ -4,15 +4,36 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"reflect"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 )
 
-// bindErrorMessage turns an error from ShouldBindJSON into a message that is
+// bindJSON keeps strict decoding local to these routes. Enabling it globally
+// in Gin would also change unrelated handlers in an embedding application.
+func bindJSON(c *gin.Context, target any) error {
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return err
+	}
+	// Only whitespace may follow the request. Never pass a second EOF
+	// through to the handlers that allow an empty body.
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return errors.New("unexpected data after request body")
+	}
+	if binding.Validator != nil {
+		return binding.Validator.ValidateStruct(target)
+	}
+	return nil
+}
+
+// bindErrorMessage turns an error from bindJSON into a message that is
 // safe to show a user. It never exposes Go validator or encoding/json internals.
 // target is the pointer that was bound; it maps Go field names to JSON names.
 // The validator is left untouched, so other code in the process still sees
@@ -33,6 +54,11 @@ func bindErrorMessage(err error, target any) string {
 			return "request body has an invalid type"
 		}
 		return fmt.Sprintf("%s must be a %s", typeErr.Field, jsonTypeName(typeErr.Type))
+	}
+	// encoding/json has no exported error type for unknown fields. Keep
+	// its quoted field name, without exposing arbitrary decoder errors.
+	if strings.HasPrefix(err.Error(), "json: unknown field ") {
+		return strings.TrimPrefix(err.Error(), "json: ")
 	}
 	// Malformed JSON, an empty body, or anything else that is not a field-level error.
 	return "request body is not valid JSON"
@@ -82,7 +108,7 @@ func jsonTypeName(t reflect.Type) string {
 }
 
 // abortBindErr answers a malformed or invalid JSON request body with 400 and a
-// plain message. target is the pointer that was passed to ShouldBindJSON.
+// plain message. target is the pointer that was passed to bindJSON.
 func abortBindErr(c *gin.Context, err error, target any) {
 	abortErr(c, http.StatusBadRequest, errors.New(bindErrorMessage(err, target)))
 }
