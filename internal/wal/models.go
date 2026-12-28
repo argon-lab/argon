@@ -194,6 +194,11 @@ type Branch struct {
 	// hook). Merge or discard it before then — or extend it.
 	ExpiresAt *time.Time `bson:"expires_at,omitempty" json:"expires_at,omitempty"`
 
+	// Sandbox records that the branch was made as a sandbox, or adopted as
+	// one. It stays when the TTL is removed, so a kept sandbox can still be
+	// discarded.
+	Sandbox bool `bson:"sandbox,omitempty" json:"-"`
+
 	// SandboxUsername is the database-local user issued at sandbox creation.
 	// SandboxRevoking fences issuance and TTL changes once cleanup starts.
 	SandboxUsername string `bson:"sandbox_username,omitempty" json:"-"`
@@ -246,6 +251,12 @@ func (b *Branch) RefuseFollowerWrite(operation string) error {
 // IsExpired reports whether a sandbox branch has passed its TTL.
 func (b *Branch) IsExpired(now time.Time) bool {
 	return b.ExpiresAt != nil && now.After(*b.ExpiresAt)
+}
+
+// IsSandbox reports whether the branch is or was a sandbox. Records from
+// before the Sandbox mark have only the TTL or the credential.
+func (b *Branch) IsSandbox() bool {
+	return b.Sandbox || b.ExpiresAt != nil || b.SandboxUsername != ""
 }
 
 // BranchStateLive marks a branch as checked out into a physical database.

@@ -452,7 +452,7 @@ func (r *Router) deleteBranch(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := r.services.Sandbox.Discard(c.Request.Context(), branchID); err != nil {
+	if err := r.services.Sandbox.DeleteBranch(c.Request.Context(), branchID); err != nil {
 		abortErr(c, http.StatusConflict, err)
 		return
 	}

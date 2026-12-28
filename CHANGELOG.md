@@ -13,6 +13,12 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- `argon sandbox discard`, `DELETE /sandboxes/{branch}` and
+  `argon_sandbox_discard` refuse a branch that was never a sandbox. Before,
+  they deleted any branch except `main`. Sandboxes are now marked, and the
+  mark stays after `keep`. A sandbox that was kept by an earlier release and
+  has no credential is not marked, so `discard` refuses it: delete it with
+  `argon branches delete`, which still deletes any branch except `main` (#341).
 - Checking out a branch that is already checked out no longer reports 0
   collections and 0 documents. The CLI prints `Already checked out`, and
   `argon checkout -o json` and the REST endpoint answer

@@ -138,8 +138,9 @@ func toolDescriptors() []map[string]interface{} {
 			}),
 		},
 		{
-			"name":        "argon_sandbox_discard",
-			"description": "Delete a sandbox immediately and reclaim its storage. Unmerged changes are lost.",
+			"name": "argon_sandbox_discard",
+			"description": "Delete a sandbox immediately and reclaim its storage. Unmerged changes are lost. " +
+				"A branch that was never a sandbox is refused.",
 			"inputSchema": schema([]string{"project", "branch"}, map[string]interface{}{
 				"project": str("Project name"),
 				"branch":  str("Sandbox branch name"),

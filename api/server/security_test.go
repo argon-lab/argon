@@ -131,7 +131,10 @@ func TestSandboxCredentialAPI(t *testing.T) {
 	require.Equal(t, http.StatusCreated, status, "%v", body["error"])
 	b, err := services.Branches.GetBranch(project.ID, "box")
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, services.Sandbox.Discard(ctx, b.ID)) })
+	t.Cleanup(func() {
+		status, body := do(t, r, "DELETE", path+"/sandboxes/box", nil)
+		require.Equal(t, http.StatusOK, status, "%v", body["error"])
+	})
 	raw, ok := body["connection_string"].(string)
 	require.True(t, ok)
 	u, err := url.Parse(raw)

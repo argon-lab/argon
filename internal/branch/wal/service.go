@@ -272,16 +272,21 @@ func nameConflict(err error) (conflict, legacy bool) {
 
 // CreateBranch creates a new WAL-based branch
 func (s *BranchService) CreateBranch(projectID, name, parentID string) (*wal.Branch, error) {
-	return s.createBranch(projectID, name, parentID, nil)
+	return s.createBranch(projectID, name, parentID, false, nil)
+}
+
+// CreateSandbox creates a branch that is marked as a sandbox from the start.
+func (s *BranchService) CreateSandbox(projectID, name, parentID string) (*wal.Branch, error) {
+	return s.createBranch(projectID, name, parentID, true, nil)
 }
 
 // CreateCredentialSandbox reserves the username and expiration in the initial
 // branch record, so cleanup can find the user even after a process restart.
 func (s *BranchService) CreateCredentialSandbox(projectID, name, parentID string, expires time.Time) (*wal.Branch, error) {
-	return s.createBranch(projectID, name, parentID, &expires)
+	return s.createBranch(projectID, name, parentID, true, &expires)
 }
 
-func (s *BranchService) createBranch(projectID, name, parentID string, credentialExpiry *time.Time) (*wal.Branch, error) {
+func (s *BranchService) createBranch(projectID, name, parentID string, sandbox bool, credentialExpiry *time.Time) (*wal.Branch, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, ErrBranchNameEmpty
 	}
@@ -330,6 +335,7 @@ func (s *BranchService) createBranch(projectID, name, parentID string, credentia
 		ParentID:  parentID,
 		CreatedAt: time.Now(),
 		IsDeleted: false,
+		Sandbox:   sandbox,
 	}
 	if credentialExpiry != nil {
 		branch.SandboxUsername = "sandbox_" + branch.ID
@@ -419,9 +425,10 @@ func (s *BranchService) GetBranchByIDAnyContext(ctx context.Context, branchID st
 // SetExpiry stamps (or clears, with nil) a branch's sandbox TTL.
 func (s *BranchService) SetExpiry(branchID string, expiresAt *time.Time) error {
 	ctx := context.Background()
-	update := bson.M{"$unset": bson.M{"expires_at": ""}}
+	// Only a sandbox has an expiry to set or remove.
+	update := bson.M{"$set": bson.M{"sandbox": true}, "$unset": bson.M{"expires_at": ""}}
 	if expiresAt != nil {
-		update = bson.M{"$set": bson.M{"expires_at": *expiresAt}}
+		update = bson.M{"$set": bson.M{"sandbox": true, "expires_at": *expiresAt}}
 	}
 	result, err := s.collection.UpdateOne(ctx, bson.M{"_id": branchID, "sandbox_revoking": bson.M{"$ne": true}}, update)
 	if err == nil && result.MatchedCount == 0 {
