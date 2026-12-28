@@ -11,6 +11,33 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+## [2.14.0] - 2026-12-28
+
+MCP tools refuse arguments they do not recognize instead of ignoring them, and
+a view no longer stops a branch's capture. Projects can be deleted, agents can
+list projects and read past states over MCP, and the console can undo an
+applied merge and list snapshots.
+
+If agents use Argon over MCP, upgrade the MCP server: up to 2.13.3, a call to
+`argon_undo` with a misspelled `dry_run` applied the undo, and one without
+`branch` acted on `main`. See the first entry under Fixed.
+
+**Upgrading:** stored data keeps its format, and processes that share a
+metadata database can be upgraded one at a time. Until all of them are
+upgraded, the older ones still accept the names, TTLs and MCP arguments that
+this release refuses. Check scripts that use:
+
+- `argon time-travel query --collection … -o json`: it returned every document
+  and now returns 50. `--limit` goes up to 500; use `--skip` until you have read
+  `total` documents, with a fixed `--lsn` so that the pages agree.
+- `argon sandbox sweep -o json`: each entry in `skipped` is now an object with
+  `branch` and `reason`, not a string.
+- `argon sandbox keep`: it now fails on a branch that has no TTL, which includes
+  a second `keep` on the same sandbox.
+- `argon release -o json`: `released` is `false` when there was nothing to drop.
+- Empty lists in JSON, which are now `[]` instead of `null`, and timestamps in
+  table output, which are now UTC.
+
 ### Added
 
 - Projects can be deleted with `argon projects delete <name> --yes` or
@@ -27,6 +54,15 @@ entry — a synchronization barrier, not in-proxy capture).
   Canonical Extended JSON preserves BSON types and 64-bit integers; the
   console uses it, while the existing plain JSON remains the public default.
   ([#283](https://github.com/argon-lab/argon/issues/283))
+
+- `GET /api/v1/projects/:project/branches/:branch/snapshots` lists a branch's
+  snapshots, in the shape `argon snapshot list -o json` prints.
+  ([#256](https://github.com/argon-lab/argon/issues/256))
+
+- The page of an applied merge plan in the console has an "Undo this merge"
+  button. It shows what would be reverted, with any conflicts, and changes
+  nothing until you confirm.
+  ([#293](https://github.com/argon-lab/argon/issues/293))
 
 - The console's branch page now lists the branch's snapshots (LSN, collection,
   document count, size and creation time, newest first) and refreshes the list
@@ -74,6 +110,21 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Changed
 
+- New projects, branches and sandboxes can no longer have a blank name, and a
+  new project, branch, sandbox or pin can no longer have a `/` in its name: the
+  REST API, the console and the Python SDK could not reach it. REST answers 400.
+  Existing names keep working in the CLI.
+  ([#269](https://github.com/argon-lab/argon/issues/269),
+  [#270](https://github.com/argon-lab/argon/issues/270))
+- A sandbox TTL that is zero, negative or not a number is refused on the CLI,
+  REST and MCP; it used to become one hour. A TTL of more than a year is refused
+  too; use `keep` for a sandbox that should stay.
+  ([#271](https://github.com/argon-lab/argon/issues/271),
+  [#272](https://github.com/argon-lab/argon/issues/272))
+- REST answers a request body it cannot read with a plain message, such as
+  `name is required` or `ttl_minutes must be a number`, instead of the
+  validator's internal text. The status is still 400.
+  ([#284](https://github.com/argon-lab/argon/issues/284))
 - Refusing to delete a branch with active children now lists up to five active
   child branch names sorted by name (with `and N more` when more exist),
   formatted as `cannot delete branch with active children: child-a, child-b`,
@@ -185,9 +236,23 @@ entry — a synchronization barrier, not in-proxy capture).
   recorded, so forks and later checkouts do not have them. A time-series
   collection is still unsupported, and the error now says so.
   ([#333](https://github.com/argon-lab/argon/issues/333))
+- `argon gc` prints `Nothing to reclaim.` when no branch has a cutoff, instead of
+  pointing to cutoffs it did not print.
+  ([#279](https://github.com/argon-lab/argon/issues/279))
+- The copy button on the console's branch page reports when the browser refuses
+  access to the clipboard, instead of failing without a message.
+  ([#257](https://github.com/argon-lab/argon/issues/257))
+- `--help` describes `--output` the same way in every command, prints the default
+  of `--branch` once, and no longer marks `--from-lsn` of `argon undo` as
+  required when `--merge` is given.
+  ([#289](https://github.com/argon-lab/argon/issues/289))
 
 ### Security
 
+- Argon is now built with Go 1.26.12 and `golang.org/x/net` 0.64.0, which clears
+  the vulnerabilities `govulncheck` reported in 2.13.3's Go version and
+  GO-2026-7052 in `golang.org/x/net`. Building from source needs Go 1.26.12.
+  ([#268](https://github.com/argon-lab/argon/pull/268))
 - The console is now built with Vite 8.3.8, which fixes GHSA-p4f5-76q4-ffq7,
   a vulnerability in Vite's development server when it is exposed to the
   network. Vite only builds the console, so released binaries are not affected.
