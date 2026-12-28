@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -331,7 +332,7 @@ func (r *Router) createProject(c *gin.Context) {
 	var body struct {
 		Name string `json:"name" binding:"required"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil {
+	if err := bindJSON(c, &body); err != nil {
 		abortBindErr(c, err, &body)
 		return
 	}
@@ -392,7 +393,7 @@ func (r *Router) createBranch(c *gin.Context) {
 		Name string `json:"name" binding:"required"`
 		From string `json:"from"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil {
+	if err := bindJSON(c, &body); err != nil {
 		abortBindErr(c, err, &body)
 		return
 	}
@@ -465,6 +466,13 @@ func (r *Router) checkoutBranch(c *gin.Context) {
 	if !ok {
 		return
 	}
+	var capture struct {
+		Actor string `json:"actor"`
+	}
+	if err := bindJSON(c, &capture); err != nil && err != io.EOF {
+		abortBindErr(c, err, &capture)
+		return
+	}
 	info, err := r.services.Checkout.Checkout(c.Request.Context(), branchID)
 	if err != nil {
 		abortErr(c, http.StatusInternalServerError, err)
@@ -472,13 +480,6 @@ func (r *Router) checkoutBranch(c *gin.Context) {
 	}
 	if info.SandboxUsername != "" {
 		abortErr(c, http.StatusConflict, walcli.ErrSandboxURIOnce)
-		return
-	}
-	var capture struct {
-		Actor string `json:"actor"`
-	}
-	if err := c.ShouldBindJSON(&capture); err != nil && err.Error() != "EOF" {
-		abortBindErr(c, err, &capture)
 		return
 	}
 	if err := r.startIngester(branchID, capture.Actor); err != nil {
@@ -534,7 +535,7 @@ func (r *Router) createSandbox(c *gin.Context) {
 		Actor      string          `json:"actor"`
 		Credential json.RawMessage `json:"credential"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil && err.Error() != "EOF" {
+	if err := bindJSON(c, &body); err != nil && err != io.EOF {
 		abortBindErr(c, err, &body)
 		return
 	}
@@ -616,7 +617,7 @@ func (r *Router) createPin(c *gin.Context) {
 		LSN    int64  `json:"lsn"`
 		Note   string `json:"note"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil {
+	if err := bindJSON(c, &body); err != nil {
 		abortBindErr(c, err, &body)
 		return
 	}
@@ -665,7 +666,7 @@ func (r *Router) branchFromPin(c *gin.Context) {
 	var body struct {
 		Name string `json:"name" binding:"required"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil {
+	if err := bindJSON(c, &body); err != nil {
 		abortBindErr(c, err, &body)
 		return
 	}
@@ -696,7 +697,7 @@ func (r *Router) sandboxFromPin(c *gin.Context) {
 		TTLMinutes *float64 `json:"ttl_minutes"`
 		Actor      string   `json:"actor"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil && err.Error() != "EOF" {
+	if err := bindJSON(c, &body); err != nil && err != io.EOF {
 		abortBindErr(c, err, &body)
 		return
 	}
@@ -802,7 +803,7 @@ func (r *Router) mergeApply(c *gin.Context) {
 	var body struct {
 		Strategy string `json:"strategy"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil && err.Error() != "EOF" {
+	if err := bindJSON(c, &body); err != nil && err != io.EOF {
 		abortBindErr(c, err, &body)
 		return
 	}
@@ -848,7 +849,7 @@ func (r *Router) undoRange(c *gin.Context) {
 		// made on this branch, instead of an LSN range.
 		MergePlanID string `json:"merge_plan_id"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil {
+	if err := bindJSON(c, &body); err != nil {
 		abortBindErr(c, err, &body)
 		return
 	}

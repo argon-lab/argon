@@ -11,6 +11,14 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Changed
+
+- REST endpoints that decode JSON now return HTTP 400 for unknown fields
+  or extra data after the first JSON value. Remove unused keys from request
+  bodies. For example, sandbox creation accepts `credential` and
+  `ttl_minutes`, not `credentials` or `ttl_seconds`. Optional bodies can still
+  be empty. Checkout validates its request before creating a database (#337).
+
 ## [2.14.0] - 2026-12-28
 
 MCP tools refuse arguments they do not recognize instead of ignoring them, and
