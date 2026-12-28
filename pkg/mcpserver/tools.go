@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -99,6 +101,9 @@ func schema(required []string, props map[string]interface{}) map[string]interfac
 	}
 	if len(required) > 0 {
 		out["required"] = required
+	}
+	if len(props) > 0 {
+		out["additionalProperties"] = false
 	}
 	return out
 }
@@ -278,6 +283,81 @@ func toolDescriptors() []map[string]interface{} {
 }
 
 // --- argument helpers ---
+
+// toolSchemas holds each tool's inputSchema by tool name.
+var toolSchemas = func() map[string]map[string]interface{} {
+	schemas := make(map[string]map[string]interface{})
+	for _, descriptor := range toolDescriptors() {
+		name, _ := descriptor["name"].(string)
+		schemas[name], _ = descriptor["inputSchema"].(map[string]interface{})
+	}
+	return schemas
+}()
+
+// checkArguments refuses a call whose arguments do not fit the tool's schema:
+// an unknown name, a required argument that is missing or blank, or a string
+// or boolean of another type. The handlers read those as "not given", which
+// would undo main when the branch was left out, or apply an undo when dry_run
+// was misspelled. A JSON null counts as not given. Handlers check numbers
+// themselves, because the accepted range differs.
+//
+// A tool without arguments ignores extra ones: nothing can be misspelled, and
+// some clients send a placeholder to such tools.
+func checkArguments(tool string, args map[string]interface{}) error {
+	inputSchema := toolSchemas[tool]
+	props, _ := inputSchema["properties"].(map[string]interface{})
+	if len(props) == 0 {
+		return nil
+	}
+
+	var unknown []string
+	for name := range args {
+		if _, ok := props[name]; !ok {
+			unknown = append(unknown, strconv.Quote(name))
+		}
+	}
+	if len(unknown) > 0 {
+		known := make([]string, 0, len(props))
+		for name := range props {
+			known = append(known, name)
+		}
+		sort.Strings(unknown)
+		sort.Strings(known)
+		return fmt.Errorf("unknown argument %s; %s takes %s",
+			strings.Join(unknown, ", "), tool, strings.Join(known, ", "))
+	}
+
+	required, _ := inputSchema["required"].([]string)
+	for _, name := range required {
+		text, isText := args[name].(string)
+		if args[name] == nil || (isText && strings.TrimSpace(text) == "") {
+			return fmt.Errorf("%s is required", name)
+		}
+	}
+
+	names := make([]string, 0, len(args))
+	for name := range args {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if args[name] == nil {
+			continue
+		}
+		prop, _ := props[name].(map[string]interface{})
+		switch prop["type"] {
+		case "string":
+			if _, ok := args[name].(string); !ok {
+				return fmt.Errorf("%s must be a string", name)
+			}
+		case "boolean":
+			if _, ok := args[name].(bool); !ok {
+				return fmt.Errorf("%s must be a boolean", name)
+			}
+		}
+	}
+	return nil
+}
 
 func argString(args map[string]interface{}, key string) string {
 	if v, ok := args[key].(string); ok {
@@ -755,9 +835,9 @@ func toolPinCreate(ctx context.Context, s *Server, args map[string]interface{}) 
 	if err := s.services.SyncBranch(ctx, branchID); err != nil {
 		return "", err
 	}
-	var lsn int64
-	if v, ok := argNumber(args, "lsn"); ok {
-		lsn = int64(v)
+	lsn, err := optionalInt(args, "lsn", 0)
+	if err != nil {
+		return "", err
 	}
 	pin, err := s.services.Pins.Create(projectID, branchID, argString(args, "name"), lsn, argString(args, "note"))
 	if err != nil {

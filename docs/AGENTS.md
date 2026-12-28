@@ -106,6 +106,11 @@ or, with `merge_plan_id` (the plan ID `argon_merge_preview` returns and
 it was applied to; pass that branch as `branch`. `merge_plan_id` cannot be
 combined with `from_lsn`, `to_lsn` or `actor`; `dry_run` previews either form.
 
+A tool refuses arguments that do not fit its schema: an unknown name, a
+missing or blank required argument, or a value of the wrong type. The call
+returns a tool error that names the argument, and nothing is changed. Up to
+2.13.3 such arguments were ignored, so a misspelled `dry_run` applied the undo.
+
 The server starts without a database (releases after 2.3.1; up to 2.3.1 it
 exits at startup when MongoDB is unreachable). The handshake and `tools/list`
 need no connection, so a client or a directory can start it just to see what it

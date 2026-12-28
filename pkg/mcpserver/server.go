@@ -611,6 +611,10 @@ func (s *Server) handleToolCall(ctx context.Context, req *jsonRPCRequest) *jsonR
 		}
 	}
 
+	if err := checkArguments(params.Name, params.Arguments); err != nil {
+		return replyToolError(req.ID, err.Error())
+	}
+
 	// Every tool works on the engine; nothing before this point does.
 	if err := s.openEngine(s.lifetime(ctx), ctx); err != nil {
 		log.Printf("mcp: %s did not run: %v", params.Name, err)

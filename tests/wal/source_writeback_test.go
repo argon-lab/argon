@@ -237,6 +237,11 @@ func TestWriteBack_OnlyWhenAskedFor(t *testing.T) {
 	}
 	text, isError := c.toolText("argon_merge_apply", map[string]interface{}{"plan_id": plan.ID.Hex(), "write_back": true, "uri": f.sourceURI})
 	require.True(t, isError, "an agent asking for write-back gets an error: %s", text)
+	require.Contains(t, text, `unknown argument "uri", "write_back"`)
+	require.NotContains(t, text, f.sourceURI, "the error must not repeat the connection string")
+	unchanged("MCP apply asking for write-back")
+	text, isError = c.toolText("argon_merge_apply", map[string]interface{}{"plan_id": plan.ID.Hex()})
+	require.True(t, isError, "an ordinary apply gets an error: %s", text)
 	require.Contains(t, text, "follows the external database")
 	unchanged("MCP apply")
 
