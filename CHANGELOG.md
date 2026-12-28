@@ -11,6 +11,14 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Changed
+
+- REST endpoints that decode JSON now return HTTP 400 for unknown fields
+  or extra data after the first JSON value. Remove unused keys from request
+  bodies. For example, sandbox creation accepts `credential` and
+  `ttl_minutes`, not `credentials` or `ttl_seconds`. Optional bodies can still
+  be empty. Checkout validates its request before creating a database (#337).
+
 ### Fixed
 
 - Pinning LSN 0 (`argon pin create --lsn 0`, REST `"lsn": 0` and the MCP tool

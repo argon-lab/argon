@@ -53,6 +53,12 @@ func TestAPI_MergeApplyNeverReachesAFollowedSource(t *testing.T) {
 	require.NoError(t, err)
 	code, resp = do(t, router, "POST", "/api/v1/merge-plans/"+planID+"/apply",
 		map[string]interface{}{"strategy": "", "write_back": true, "uri": deployment})
+	require.Equal(t, http.StatusBadRequest, code, "%v", resp)
+	require.Contains(t, resp["error"], "unknown field")
+
+	// Even a valid apply request cannot write to the followed database.
+	code, resp = do(t, router, "POST", "/api/v1/merge-plans/"+planID+"/apply",
+		map[string]interface{}{"strategy": ""})
 	require.Equal(t, http.StatusConflict, code, "%v", resp)
 	require.Contains(t, resp["error"], "follows the external database")
 
