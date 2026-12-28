@@ -81,6 +81,8 @@ func TestAPI_CreateBranchDrainsNativeParent(t *testing.T) {
 
 	// The child read the parent only up to its fork, so it still works. A diff
 	// needs the parent's current state, and its error names the parent.
+	_, err = services.Client.Database(child.PhysicalDB).Collection("notes").InsertOne(ctx, bson.M{"_id": "own"})
+	require.NoError(t, err)
 	for path, body := range map[string]map[string]string{
 		"/pins":                     {"name": "base", "branch": "child"},
 		"/branches":                 {"name": "grandchild", "from": "child"},
