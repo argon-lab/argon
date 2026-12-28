@@ -13,6 +13,10 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- Checking out a branch that is already checked out no longer reports 0
+  collections and 0 documents. The CLI prints `Already checked out`, and
+  `argon checkout -o json` and the REST endpoint answer
+  `"already_checked_out": true` without the counts.
 - An undo on a checked-out branch is recorded as actor `undo`, as on a
   released one, instead of the capture's own actor (`ingest`). `undo --actor
   ingest` no longer selects the writes of an earlier undo. The entries of an
