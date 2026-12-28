@@ -17,6 +17,10 @@ entry — a synchronization barrier, not in-proxy capture).
   collections and 0 documents. The CLI prints `Already checked out`, and
   `argon checkout -o json` and the REST endpoint answer
   `"already_checked_out": true` without the counts.
+- An undo on a checked-out branch is recorded as actor `undo`, as on a
+  released one, instead of the capture's own actor (`ingest`). `undo --actor
+  ingest` no longer selects the writes of an earlier undo. The entries of an
+  undone merge carry its plan in metadata `undone_merge_plan` (#342).
 - Plain JSON shows an embedded document in `_id` as an object with its fields
   in order. It was a list of `Key`/`Value` pairs in `time-travel query`,
   `diff` and `undo --dry-run` on the CLI, and in the time-travel, diff and

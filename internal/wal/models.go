@@ -383,10 +383,16 @@ func (b *Branch) CollectionStart(collection string, at int64) int64 {
 	return 0
 }
 
+// UndoneMergePlanKey is the metadata key naming the merge plan an undo's
+// entries revert. merge_plan marks the merge's own changes, and undo selects
+// by it, so the two are kept apart.
+const UndoneMergePlanKey = "undone_merge_plan"
+
 // MergeMarkerCollection is where a merge into a checked-out branch writes a
 // marker, in the same transaction and before its changes, so that capture can
 // attribute that transaction's writes to the merge ("merge:<source>", with
 // the plan in metadata merge_plan) rather than to the checkout's own actor.
 // The merge deletes the marker in the same transaction, and capture records
-// neither event.
+// neither event. An undo on a checked-out branch marks its writes the same way,
+// as actor "undo".
 const MergeMarkerCollection = "__argon_merge_markers"

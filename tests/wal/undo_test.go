@@ -3,9 +3,11 @@ package wal_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/argon-lab/argon/v2/internal/undo"
+	"github.com/argon-lab/argon/v2/internal/wal"
 	"github.com/argon-lab/argon/v2/internal/walwriter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -174,4 +176,58 @@ func TestUndo_OnLiveBranchThroughPhysicalDB(t *testing.T) {
 	walState, err := f.matFull.MaterializeCollection(branch, "docs")
 	require.NoError(t, err)
 	assert.Equal(t, f.physicalState(t, "docs"), walState, "WAL converges to the undone physical state")
+}
+
+func dataEntries(t *testing.T, f *ingestFixture) []*wal.Entry {
+	t.Helper()
+	branch, err := f.branches.GetBranchByID(f.branchID)
+	require.NoError(t, err)
+	entries, err := f.wal.GetBranchEntries(branch.ID, "docs", 0, branch.HeadLSN)
+	require.NoError(t, err)
+	return slices.DeleteFunc(entries, func(e *wal.Entry) bool { return !e.IsData() })
+}
+
+// Capture records an undo on a checked-out branch as "undo", so a later undo of
+// the application's writes leaves it alone.
+func TestUndo_OnLiveBranchIsRecordedAsUndo(t *testing.T) {
+	f := newIngestFixture(t, "undo-live-actor")
+	undos := undo.NewService(f.wal, f.branches, f.client)
+	ctx := context.Background()
+	t.Cleanup(f.startIngester(t))
+	docs := f.physical.Collection("docs")
+
+	_, err := docs.InsertOne(ctx, bson.M{"_id": "a", "v": int32(1)})
+	require.NoError(t, err)
+	f.waitForEntries(t, "docs", 1)
+	_, err = docs.UpdateOne(ctx, bson.M{"_id": "a"}, bson.M{"$set": bson.M{"v": int32(2)}})
+	require.NoError(t, err)
+	f.waitForEntries(t, "docs", 2)
+	from := dataEntries(t, f)[1].LSN
+
+	branch, err := f.branches.GetBranchByID(f.branchID)
+	require.NoError(t, err)
+	plan, err := undos.BuildPlan(branch, from, 0, "")
+	require.NoError(t, err)
+	_, _, err = undos.Apply(ctx, branch, plan)
+	require.NoError(t, err)
+	_, err = docs.InsertOne(ctx, bson.M{"_id": "b", "v": int32(1)})
+	require.NoError(t, err)
+	f.waitForEntries(t, "docs", 4)
+
+	var actors []string
+	for _, entry := range dataEntries(t, f) {
+		actors = append(actors, entry.Actor)
+		assert.NotContains(t, entry.Metadata, "merge_plan")
+		assert.NotContains(t, entry.Metadata, "undone_merge_plan")
+	}
+	assert.Equal(t, []string{"ingest", "ingest", "undo", "ingest"}, actors)
+
+	branch, err = f.branches.GetBranchByID(f.branchID)
+	require.NoError(t, err)
+	plan, err = undos.BuildPlan(branch, from, 0, "ingest")
+	require.NoError(t, err)
+	require.Len(t, plan.Compensations, 1)
+	assert.Equal(t, "b", plan.Compensations[0].DocumentID)
+	require.Len(t, plan.Conflicts, 1)
+	assert.Equal(t, "undo", plan.Conflicts[0].OtherActor)
 }
