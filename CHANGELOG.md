@@ -13,6 +13,8 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Added
 
+- `argon time-travel query --time T` reads a branch as of an RFC 3339
+  timestamp, like `restore` and `pin create`. The output gives the LSN it used.
 - An undo dry run lists the affected documents over MCP and REST, too.
   `argon_undo` with `dry_run` shows the documents to restore or delete, the
   conflicts and the unrecoverable ones, up to 50 of each. The REST endpoint
