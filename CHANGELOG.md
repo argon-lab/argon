@@ -11,6 +11,12 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Changed
+
+- `argon status` and `argon doctor` name the project and branch of each
+  capture instead of its branch ID. With `-o json`, `capture_last_reported`
+  has `project` and `branch` next to `branch_id`.
+
 ## [2.14.0] - 2026-12-28
 
 MCP tools refuse arguments they do not recognize instead of ignoring them, and

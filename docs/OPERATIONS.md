@@ -1118,6 +1118,10 @@ credentials and preserves their original SCRAM authentication database via
 permissions. For other clients, provision restricted users or separate
 deployments. API bearer authentication controls access to the API only.
 
+Capture status names each branch as `project/branch`; with `-o json`, `project`
+and `branch` stand next to `branch_id`. A branch whose project no longer exists
+is shown by its ID.
+
 Capture status may include `last_captured_at`, `last_event_at`, `head_lsn` and
 `last_event_lag_ms`. Lag is the last event wall-clock-to-checkpoint sample, not
 a continuously measured queue lag or latency guarantee.
