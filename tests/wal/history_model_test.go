@@ -341,7 +341,7 @@ func (m *historyModel) pin() {
 	b := m.pick()
 	name := m.name("pin")
 	m.logf("pin    %-10s on %s at head %d", name, b.engine.Name, b.head)
-	p, err := m.pinsSvc.Create(m.project, b.engine.ID, name, 0, "")
+	p, err := m.pinsSvc.Create(m.project, b.engine.ID, name, b.head, "")
 	m.must(err, "pin")
 	if p.LSN != b.head {
 		m.fail("pin %s at %d, head is %d", name, p.LSN, b.head)

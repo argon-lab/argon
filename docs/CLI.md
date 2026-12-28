@@ -410,6 +410,8 @@ and reports `"written_to_source": false`.
 
 ```
 argon pin create  -p P [-b B] --name N [--lsn L | --time T] [--note …]
+    Omit both to pin the current branch head; --lsn 0 pins LSN zero, the empty
+    starting state of main. On a fork, LSN zero is outside the branch's range.
 argon pin list    -p P
 argon pin delete  -p P --name N
 argon pin branch  -p P --name N --as NEW       durable branch from the pin

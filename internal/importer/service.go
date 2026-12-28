@@ -121,6 +121,10 @@ func (s *ImportService) recordIndexes(ctx context.Context, collection *mongo.Col
 	}
 	specs, err := indexspec.FromCollection(ctx, collection)
 	if dberr.Unauthorized(err) {
+		// The record without indexes still tells checkouts that it exists.
+		if err := s.indexes.Set(ctx, branch.ID, collection.Name(), nil); err != nil {
+			return "", err
+		}
 		return fmt.Sprintf("indexes of %s were not recorded: the source user lacks listIndexes, so checkouts build only the _id index", collection.Name()), nil
 	}
 	if err != nil {
