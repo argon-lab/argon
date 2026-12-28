@@ -486,15 +486,20 @@ func (r *Router) checkoutBranch(c *gin.Context) {
 		abortErr(c, http.StatusServiceUnavailable, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
+	response := gin.H{
 		"connection_string": r.services.BranchConnectionString(info.PhysicalDB),
 		"physical_db":       info.PhysicalDB,
 		"lsn":               info.LSN,
-		"collections":       info.Collections,
-		"documents":         info.Documents,
-		"indexes":           info.Indexes,
-		"index_notes":       nonNilSlice(info.IndexNotes),
-	})
+	}
+	if info.AlreadyLive {
+		response["already_checked_out"] = true
+	} else {
+		response["collections"] = info.Collections
+		response["documents"] = info.Documents
+		response["indexes"] = info.Indexes
+		response["index_notes"] = nonNilSlice(info.IndexNotes)
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 func (r *Router) releaseBranch(c *gin.Context) {

@@ -13,6 +13,10 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- Checking out a branch that is already checked out no longer reports 0
+  collections and 0 documents. The CLI prints `Already checked out`, and
+  `argon checkout -o json` and the REST endpoint answer
+  `"already_checked_out": true` without the counts.
 - Plain JSON shows an embedded document in `_id` as an object with its fields
   in order. It was a list of `Key`/`Value` pairs in `time-travel query`,
   `diff` and `undo --dry-run` on the CLI, and in the time-travel, diff and
