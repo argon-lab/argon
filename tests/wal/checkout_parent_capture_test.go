@@ -120,7 +120,7 @@ func TestCheckoutLeavesLiveParentCapturePastTheCopy(t *testing.T) {
 	// The parent's own writes are still captured exactly once through all of this.
 	_, err = mainDB.Collection("items").UpdateOne(ctx, bson.M{"_id": "seed"}, bson.M{"$set": bson.M{"n": int32(2)}})
 	require.NoError(t, err)
-	require.NoError(t, services.SyncBranch(ctx, child.ID))
+	require.NoError(t, services.SyncBranchAndParent(ctx, child.ID))
 	entries, err := metadata.Collection("wal_log").CountDocuments(ctx, bson.M{"branch_id": main.ID, "collection": "items", "document_id": "seed"})
 	require.NoError(t, err)
 	require.EqualValues(t, 2, entries, "one entry for the insert and one for the update")
@@ -333,7 +333,7 @@ func checkoutParentLiveWrites(t *testing.T, secondWatcher bool) {
 		"the parent's stream position (%v) is not behind the end of the child's copy (%v)", parentAt, *childState.StartAt)
 
 	// Everything the application wrote is in the parent's WAL exactly once.
-	require.NoError(t, services.SyncBranch(ctx, child.ID))
+	require.NoError(t, services.SyncBranchAndParent(ctx, child.ID))
 	cursor, err := metadata.Collection("wal_log").Aggregate(ctx, mongo.Pipeline{
 		{{Key: "$match", Value: bson.M{"branch_id": main.ID, "collection": "live"}}},
 		{{Key: "$group", Value: bson.M{"_id": "$document_id", "n": bson.M{"$sum": 1}}}},

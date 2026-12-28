@@ -78,4 +78,18 @@ func TestAPI_CreateBranchDrainsNativeParent(t *testing.T) {
 	require.Equal(t, http.StatusServiceUnavailable, code, "%v", response)
 	_, err = services.Branches.GetBranch(projectID, "unsafe")
 	require.Error(t, err)
+
+	// The child read the parent only up to its fork, so it still works. A diff
+	// needs the parent's current state, and its error names the parent.
+	for path, body := range map[string]map[string]string{
+		"/pins":                     {"name": "base", "branch": "child"},
+		"/branches":                 {"name": "grandchild", "from": "child"},
+		"/branches/child/snapshots": nil,
+	} {
+		code, response = do(t, router, "POST", "/api/v1/projects/fork"+path, body)
+		require.Less(t, code, 300, "%s: %v", path, response)
+	}
+	code, response = do(t, router, "GET", "/api/v1/projects/fork/branches/child/diff", nil)
+	require.Equal(t, http.StatusServiceUnavailable, code, "%v", response)
+	require.Contains(t, response["error"], `parent branch "main": `)
 }

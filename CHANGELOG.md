@@ -13,6 +13,10 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- A branch or sandbox can be read, pinned, snapshotted and forked while the
+  capture of its parent is degraded. Only `diff`, `merge preview` and
+  `merge apply` need the current state of the parent, and their error now
+  names it: `parent branch "main": …` (#335).
 - Checking out a branch that is already checked out no longer reports 0
   collections and 0 documents. The CLI prints `Already checked out`, and
   `argon checkout -o json` and the REST endpoint answer

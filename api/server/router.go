@@ -766,7 +766,7 @@ func (r *Router) diffBranch(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := r.services.SyncBranch(c.Request.Context(), branchID); err != nil {
+	if err := r.services.SyncBranchAndParent(c.Request.Context(), branchID); err != nil {
 		abortErr(c, http.StatusServiceUnavailable, err)
 		return
 	}
@@ -792,7 +792,7 @@ func (r *Router) mergePreview(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := r.services.SyncBranch(c.Request.Context(), branchID); err != nil {
+	if err := r.services.SyncBranchAndParent(c.Request.Context(), branchID); err != nil {
 		abortErr(c, http.StatusServiceUnavailable, err)
 		return
 	}
@@ -826,7 +826,7 @@ func (r *Router) mergeApply(c *gin.Context) {
 		abortErr(c, http.StatusNotFound, err)
 		return
 	}
-	if err := r.services.SyncBranch(c.Request.Context(), plan.SourceBranchID); err != nil {
+	if err := r.services.SyncBranchAndParent(c.Request.Context(), plan.SourceBranchID); err != nil {
 		abortErr(c, http.StatusServiceUnavailable, err)
 		return
 	}

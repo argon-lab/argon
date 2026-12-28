@@ -459,9 +459,18 @@ func (s *Services) PrepareCollection(ctx context.Context, branchID, name string)
 	return checkout.EnablePrePostImages(ctx, s.Client.Database(own), name)
 }
 
-// SyncBranch makes completed native writes visible to versioned control-plane
-// operations. A merge also compares the parent, so drain both live databases.
+// SyncBranch makes completed native writes to the branch visible to versioned
+// control-plane operations. It leaves the parent alone: a branch reads its
+// parent only up to the fork point, which was captured before the fork.
 func (s *Services) SyncBranch(ctx context.Context, branchID string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return s.Ingest.Drain(ctx, branchID)
+}
+
+// SyncBranchAndParent is SyncBranch for a diff or a merge, which compare the
+// branch with the current state of its parent.
+func (s *Services) SyncBranchAndParent(ctx context.Context, branchID string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := s.Ingest.Drain(ctx, branchID); err != nil {
@@ -471,8 +480,15 @@ func (s *Services) SyncBranch(ctx context.Context, branchID string) error {
 	if err != nil {
 		return err
 	}
-	if branch.ParentID != "" {
-		return s.Ingest.Drain(ctx, branch.ParentID)
+	if branch.ParentID == "" {
+		return nil
+	}
+	if err := s.Ingest.Drain(ctx, branch.ParentID); err != nil {
+		name := branch.ParentID
+		if parent, lookupErr := s.Branches.GetBranchByID(name); lookupErr == nil {
+			name = parent.Name
+		}
+		return fmt.Errorf("parent branch %q: %w", name, err)
 	}
 	return nil
 }
