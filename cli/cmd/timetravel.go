@@ -154,8 +154,10 @@ var timeTravelQueryCmd = &cobra.Command{
 				for _, id := range page {
 					documents[id] = state[id]
 				}
-				response := map[string]any{"lsn": lsn, "collection": collection, "total": total, "documents": documents}
-				if canonical {
+				response := map[string]any{"lsn": lsn, "collection": collection, "total": total}
+				if !canonical {
+					response["documents"] = plainDocuments(documents)
+				} else {
 					var paths []string
 					encoded, err := encodeTimeTravelDocuments(documents, &paths, "documents")
 					if err != nil {
@@ -174,7 +176,7 @@ var timeTravelQueryCmd = &cobra.Command{
 			}
 			enc := json.NewEncoder(cmd.OutOrStdout())
 			for _, id := range page {
-				if err := enc.Encode(state[id]); err != nil {
+				if err := enc.Encode(walcli.PlainDocument(state[id])); err != nil {
 					return err
 				}
 			}
@@ -186,8 +188,14 @@ var timeTravelQueryCmd = &cobra.Command{
 				return err
 			}
 			if jsonOutput(cmd) {
-				response := map[string]any{"lsn": lsn, "collections": state}
-				if canonical {
+				response := map[string]any{"lsn": lsn}
+				if !canonical {
+					collections := make(map[string]map[string]bson.M, len(state))
+					for name, documents := range state {
+						collections[name] = plainDocuments(documents)
+					}
+					response["collections"] = collections
+				} else {
 					collections := make(map[string]map[string]json.RawMessage, len(state))
 					var paths []string
 					for _, name := range slices.Sorted(maps.Keys(state)) {
@@ -216,6 +224,14 @@ var timeTravelQueryCmd = &cobra.Command{
 
 		return nil
 	},
+}
+
+func plainDocuments(documents map[string]bson.M) map[string]bson.M {
+	out := make(map[string]bson.M, len(documents))
+	for id, doc := range documents {
+		out[id] = walcli.PlainDocument(doc)
+	}
+	return out
 }
 
 func encodeTimeTravelDocuments(documents map[string]bson.M, paths *[]string, path ...string) (map[string]json.RawMessage, error) {

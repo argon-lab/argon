@@ -40,6 +40,10 @@ entry — a synchronization barrier, not in-proxy capture).
 - Pinning LSN 0 (`argon pin create --lsn 0`, REST `"lsn": 0` and the MCP tool
   `argon_pin_create`) pins LSN 0. It pinned the current head instead. On a
   fork, where LSN 0 is outside the branch's range, it is refused.
+- Plain JSON shows an embedded document in `_id` as an object with its fields
+  in order. It was a list of `Key`/`Value` pairs in `time-travel query`,
+  `diff` and `undo --dry-run` on the CLI, and in the time-travel, diff and
+  merge-plan endpoints.
 
 ## [2.14.1] - 2026-12-28
 
