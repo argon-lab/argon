@@ -259,13 +259,15 @@ argon undo -p P -b B --from-lsn N [--to-lsn M] [--actor A] [--dry-run]
     Revert a range by restoring pre-images — append-only, never rewrites
     history. --actor filters a recorded label; later unselected writes
     are conflicts and skipped. Missing images are reported as unrecoverable.
+    The undo's own writes are recorded as actor "undo".
 
 argon undo --merge PLAN-ID [-p P] [--dry-run]
     Revert exactly what one applied merge plan changed, on the branch it was
     merged into, including a checked-out branch (capture records a merge's
     writes as actor "merge:<source>" with the plan in metadata merge_plan).
     Later writes to those documents are conflicts and skipped; refused while
-    capture has not recorded the whole merge.
+    capture has not recorded the whole merge. The undo's entries carry the plan
+    in metadata undone_merge_plan.
 
 argon restore preview -p P -b B (--lsn N | --time RFC3339)
 argon restore reset   -p P -b B (--lsn N | --time RFC3339) [--backup NAME]

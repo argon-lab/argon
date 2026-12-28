@@ -171,6 +171,20 @@ func TestMerge_UndoMergeIntoLiveTargetByPlan(t *testing.T) {
 	assert.EqualValues(t, 1, f.doc(t, "changed")["v"])
 	assert.Nil(t, f.doc(t, "inserted"))
 	assert.EqualValues(t, 1, f.doc(t, "second")["v"], "the second merge stays")
+
+	// Capture records the undo as "undo", naming the plan it reverted, and the
+	// application write after it as the application's.
+	_, err = f.physical.Collection("docs").InsertOne(ctx, bson.M{"_id": "app", "v": int32(1)})
+	require.NoError(t, err)
+	f.waitForEntries(t, "docs", 9)
+	entries := dataEntries(t, f.ingestFixture)
+	require.Len(t, entries, 9)
+	for _, entry := range entries[6:8] {
+		assert.Equal(t, "undo", entry.Actor, entry.DocumentID)
+		assert.Equal(t, f.plan.ID.Hex(), entry.Metadata["undone_merge_plan"], entry.DocumentID)
+		assert.NotContains(t, entry.Metadata, "merge_plan", entry.DocumentID)
+	}
+	assert.Equal(t, "ingest", entries[8].Actor)
 }
 
 // A plan-based undo refuses while capture has not recorded the whole merge,
