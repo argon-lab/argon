@@ -16,6 +16,13 @@ entry — a synchronization barrier, not in-proxy capture).
 - `argon time-travel query --time T` reads a branch as of an RFC 3339
   timestamp, like `restore` and `pin create`. The output gives the LSN it used.
 
+### Fixed
+
+- Checking out a branch that is already checked out no longer reports 0
+  collections and 0 documents. The CLI prints `Already checked out`, and
+  `argon checkout -o json` and the REST endpoint answer
+  `"already_checked_out": true` without the counts.
+
 ## [2.14.1] - 2026-12-28
 
 ### Fixed
