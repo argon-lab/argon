@@ -430,7 +430,11 @@ func (r *Router) timeTravelQuery(c *gin.Context) {
 		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
-	documents, total := r.services.TimeTravel.PageDocuments(docsByID, skip, limit)
+	documents, total, err := r.services.TimeTravel.PageDocuments(docsByID, skip, limit)
+	if err != nil {
+		abortErr(c, http.StatusBadRequest, err)
+		return
+	}
 	response := gin.H{"lsn": lsn, "collection": collection, "total": total, "documents": documents}
 	if !canonical {
 		c.JSON(http.StatusOK, response)

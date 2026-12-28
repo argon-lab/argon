@@ -11,6 +11,13 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Changed
+
+- `time-travel query` refuses a `limit` outside 1–500 and a negative `skip` on
+  the CLI, over REST (400) and in the MCP tool `argon_time_travel_query`. It
+  used 500 and 0 instead without saying so. On the CLI, `--limit` and `--skip`
+  without `--collection` are refused, too.
+
 ## [2.14.0] - 2026-12-28
 
 MCP tools refuse arguments they do not recognize instead of ignoring them, and

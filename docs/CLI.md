@@ -249,8 +249,8 @@ argon time-travel query -p P -b B [--lsn N] [-c collection [--limit N] [--skip N
     Without -c, list document counts by collection. With -c, print one JSON
     document per line in storage-key order, after skipping --skip documents
     (default 0). Return up to --limit documents (default 50, maximum 500).
-    As with REST, negative skips are treated as zero, and a limit outside
-    1–500 is treated as 500. Both flags apply only with -c.
+    As with REST, a negative skip and a limit outside 1–500 are refused.
+    Both flags require -c.
     The default output prints the LSN and, with -c, the total to stderr to
     keep stdout pipeable. Use -o json for one object with the LSN and query
     results; with -c, total counts all matching documents before pagination.

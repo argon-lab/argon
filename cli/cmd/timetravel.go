@@ -93,9 +93,15 @@ var timeTravelQueryCmd = &cobra.Command{
 		if projectName == "" || branchName == "" {
 			return fmt.Errorf("--project and --branch are required")
 		}
+		if collection == "" && (cmd.Flags().Changed("limit") || cmd.Flags().Changed("skip")) {
+			return fmt.Errorf("--limit and --skip require --collection")
+		}
 
 		services, err := newCommandServices(cmd)
 		if err != nil {
+			return err
+		}
+		if err := services.TimeTravel.CheckPage(int64(skip), int64(limit)); err != nil {
 			return err
 		}
 
@@ -123,12 +129,9 @@ var timeTravelQueryCmd = &cobra.Command{
 			if err != nil {
 				return err
 			}
-			// Match the REST endpoint's pagination bounds and storage-key order.
-			if limit < 1 || limit > 500 {
-				limit = 500
-			}
+			// Match the REST endpoint's storage-key order.
 			total := len(state)
-			skip = min(max(skip, 0), total)
+			skip = min(skip, total)
 			ids := slices.Sorted(maps.Keys(state))
 			page := ids[skip : skip+min(limit, total-skip)]
 
@@ -223,7 +226,7 @@ func init() {
 	timeTravelQueryCmd.Flags().StringP("project", "p", "", "Project name (required)")
 	timeTravelQueryCmd.Flags().StringP("branch", "b", "main", "Branch name")
 	timeTravelQueryCmd.Flags().Int64("lsn", 0, "LSN to query (defaults to branch head if omitted)")
-	timeTravelQueryCmd.Flags().Int("limit", 50, "Maximum documents to return with --collection (up to 500)")
+	timeTravelQueryCmd.Flags().Int("limit", 50, "Maximum documents to return with --collection (1 to 500)")
 	timeTravelQueryCmd.Flags().Int("skip", 0, "Documents to skip with --collection")
 	timeTravelQueryCmd.Flags().StringP("collection", "c", "", "Collection name")
 	_ = timeTravelQueryCmd.MarkFlagRequired("project")

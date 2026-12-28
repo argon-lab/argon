@@ -1,6 +1,7 @@
 package timetravel
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -35,22 +36,30 @@ func (s *Service) MaterializeAtLSN(branch *wal.Branch, collection string, target
 	return s.materializer.MaterializeCollectionAtLSN(branch, collection, targetLSN)
 }
 
+// CheckPage refuses a skip or limit that no reader of a collection at an LSN
+// accepts, so the CLI, REST and MCP have the same bounds and messages.
+func (s *Service) CheckPage(skip, limit int64) error {
+	if skip < 0 {
+		return errors.New("skip must be at least 0")
+	}
+	if limit < 1 || limit > 500 {
+		return errors.New("limit must be between 1 and 500")
+	}
+	return nil
+}
+
 // PageDocuments orders materialized documents by id and returns the page that
 // starts at skip and holds at most limit of them, with the total before
-// paging. A negative skip counts as 0 and a limit outside 1..500 as 500, so
-// every reader of a collection at an LSN pages the same way.
-func (s *Service) PageDocuments(docsByID map[string]bson.M, skip, limit int64) (documents []bson.M, total int) {
-	if limit < 1 || limit > 500 {
-		limit = 500
+// paging. It refuses what CheckPage refuses.
+func (s *Service) PageDocuments(docsByID map[string]bson.M, skip, limit int64) (documents []bson.M, total int, err error) {
+	if err := s.CheckPage(skip, limit); err != nil {
+		return nil, 0, err
 	}
 	ids := make([]string, 0, len(docsByID))
 	for id := range docsByID {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	if skip < 0 {
-		skip = 0
-	}
 	if skip > int64(len(ids)) {
 		skip = int64(len(ids))
 	}
@@ -62,7 +71,7 @@ func (s *Service) PageDocuments(docsByID map[string]bson.M, skip, limit int64) (
 	for _, id := range ids[skip:end] {
 		documents = append(documents, docsByID[id])
 	}
-	return documents, len(ids)
+	return documents, len(ids), nil
 }
 
 // MaterializeAtTime reconstructs the state of a collection at a specific timestamp

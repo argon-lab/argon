@@ -380,6 +380,21 @@ func TestAPI_ConsoleReadSurface(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	require.Len(t, resp["documents"], 1)
 
+	// A page size or start out of range is refused, not adjusted.
+	for query, want := range map[string]string{
+		"limit=0": "limit must be between 1 and 500", "limit=-1": "limit must be between 1 and 500",
+		"limit=501": "limit must be between 1 and 500", "skip=-1": "skip must be at least 0",
+	} {
+		code, resp = do(t, router, "GET", path+"&"+query, nil)
+		require.Equal(t, http.StatusBadRequest, code, query)
+		assert.Contains(t, resp["error"], want, query)
+	}
+	for limit, want := range map[string]int{"1": 1, "500": 2} {
+		code, resp = do(t, router, "GET", path+"&limit="+limit, nil)
+		require.Equal(t, http.StatusOK, code, limit)
+		require.Len(t, resp["documents"], want, limit)
+	}
+
 	// Beyond the head is an error, stated plainly.
 	code, resp = do(t, router, "GET", "/api/v1/projects/console-api/branches/main/time-travel/query?lsn=99999", nil)
 	require.Equal(t, http.StatusBadRequest, code)
