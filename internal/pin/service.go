@@ -48,6 +48,9 @@ type Pin struct {
 	CreatedAt  time.Time `bson:"created_at" json:"created_at"`
 }
 
+// ErrPinNameEmpty reports a pin name that is blank after trimming.
+var ErrPinNameEmpty = errors.New("pin name must not be empty")
+
 // ErrPinNameSlash reports a pin name that contains '/'. The REST router splits
 // paths on '/', so such a pin could be created but never reached through the
 // API, the console or the SDK.
@@ -104,8 +107,8 @@ func NewService(db *mongo.Database, branches *branchwal.BranchService) (*Service
 // branch's own segment (base to head) — the same bounds as branching from
 // history.
 func (s *Service) Create(projectID, branchID, name string, lsn int64, note string) (*Pin, error) {
-	if name == "" {
-		return nil, errors.New("pin name must not be empty")
+	if strings.TrimSpace(name) == "" {
+		return nil, ErrPinNameEmpty
 	}
 	if strings.Contains(name, "/") {
 		return nil, ErrPinNameSlash
