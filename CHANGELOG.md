@@ -13,6 +13,10 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- Checking out a branch that is already checked out no longer reports 0
+  collections and 0 documents. The CLI prints `Already checked out`, and
+  `argon checkout -o json` and the REST endpoint answer
+  `"already_checked_out": true` without the counts.
 - Pinning LSN 0 (`argon pin create --lsn 0`, REST `"lsn": 0` and the MCP tool
   `argon_pin_create`) pins LSN 0. It pinned the current head instead. On a
   fork, where LSN 0 is outside the branch's range, it is refused.

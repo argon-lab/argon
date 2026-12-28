@@ -753,6 +753,36 @@ func TestCreateProjectAndBranchRejectBlankNames(t *testing.T) {
 	require.Contains(t, resp["error"], "branch name must not be empty")
 }
 
+func TestCheckoutAgainLeavesOutTheCounts(t *testing.T) {
+	dbName := fmt.Sprintf("argon_api_checkout_again_%d", time.Now().UnixNano())
+	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = services.Client.Database(dbName).Drop(context.Background()) })
+	router := NewRouter(services)
+	t.Cleanup(router.Shutdown)
+	code, _ := do(t, router, "POST", "/api/v1/projects", map[string]string{"name": "again"})
+	require.Equal(t, http.StatusCreated, code)
+	writer, err := services.WriterFor("again", "main")
+	require.NoError(t, err)
+	_, err = writer.Put(context.Background(), "docs", bson.M{"_id": "d1"})
+	require.NoError(t, err)
+
+	code, first := do(t, router, "POST", "/api/v1/projects/again/branches/main/checkout", nil)
+	require.Equal(t, http.StatusOK, code, "%v", first)
+	t.Cleanup(func() { _ = services.Client.Database(first["physical_db"].(string)).Drop(context.Background()) })
+	require.EqualValues(t, 1, first["collections"])
+	require.EqualValues(t, 1, first["documents"])
+	require.NotContains(t, first, "already_checked_out")
+
+	code, again := do(t, router, "POST", "/api/v1/projects/again/branches/main/checkout", nil)
+	require.Equal(t, http.StatusOK, code, "%v", again)
+	require.Equal(t, true, again["already_checked_out"])
+	require.Equal(t, first["connection_string"], again["connection_string"])
+	for _, count := range []string{"collections", "documents", "indexes", "index_notes"} {
+		require.NotContains(t, again, count)
+	}
+}
+
 func TestPinBranchRejectsBlankName(t *testing.T) {
 	dbName := fmt.Sprintf("argon_api_blankpin_%d", time.Now().UnixNano())
 	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)

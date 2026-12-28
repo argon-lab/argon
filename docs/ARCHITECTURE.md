@@ -952,7 +952,8 @@ Missing delete pre-images make undo unrecoverable for those documents. Observe
 the capture health rather than assuming a running process implies complete
 history.
 
-Repeated checkout returns an existing live database without rebuilding it.
+Repeated checkout returns an existing live database without rebuilding it, and
+says so with `already_checked_out` in JSON instead of the counts.
 Before release, stop application writers; release drains through a durable
 marker before dropping the physical database. Writes after that marker are
 outside the guarantee. Explicit discard intentionally removes the branch and
