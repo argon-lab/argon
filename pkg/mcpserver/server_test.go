@@ -147,7 +147,10 @@ func TestSandboxCredentialMCP(t *testing.T) {
 	require.False(t, failed)
 	b, err := services.Branches.GetBranch(project.ID, "box")
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, services.Sandbox.Discard(ctx, b.ID)) })
+	t.Cleanup(func() {
+		text, failed := c.tool("argon_sandbox_discard", map[string]any{"project": "scoped", "branch": "box"})
+		require.False(t, failed, text)
+	})
 	_, rest, ok := strings.Cut(text, "Connection string: ")
 	require.True(t, ok)
 	raw, _, _ := strings.Cut(rest, "\n")

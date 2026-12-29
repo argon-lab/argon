@@ -468,6 +468,18 @@ func TestAPI_ConsoleReadSurface(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	code, _ = do(t, router, "GET", "/api/v1/projects/console-api/branches/box", nil)
 	require.Equal(t, http.StatusNotFound, code)
+
+	// An ordinary branch is refused there, and deleted as a branch.
+	const work = "/api/v1/projects/console-api/branches/work"
+	code, resp = do(t, router, "POST", "/api/v1/projects/console-api/branches", map[string]interface{}{"name": "work"})
+	require.Equal(t, http.StatusCreated, code, "%v", resp)
+	code, resp = do(t, router, "DELETE", "/api/v1/projects/console-api/sandboxes/work", nil)
+	require.Equal(t, http.StatusConflict, code)
+	assert.Contains(t, resp["error"], "branch work is not a sandbox")
+	code, _ = do(t, router, "GET", work, nil)
+	require.Equal(t, http.StatusOK, code, "the branch still exists")
+	code, _ = do(t, router, "DELETE", work, nil)
+	require.Equal(t, http.StatusOK, code)
 }
 
 // assertIngesterTimes checks the raw status body: a timestamp without a value

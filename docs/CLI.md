@@ -440,6 +440,10 @@ See [required MongoDB roles](OPERATIONS.md#exposure-and-credentials).
 
 ### Sandbox cleanup
 
+`discard` deletes a sandbox, also after `keep`. It refuses a branch that was
+never a sandbox. Use `argon branches delete` for that one, and for a sandbox
+that a release up to 2.14.1 kept without a credential.
+
 Expiry alone does not revoke a sandbox credential. Run
 `argon sandbox sweep -p myapp -o json` to see deleted branch names in
 `reaped` and read the `reason` for each branch in `skipped`. Check
