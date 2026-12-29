@@ -493,6 +493,28 @@ func (s *Services) SyncBranchAndParent(ctx context.Context, branchID string) err
 	return nil
 }
 
+// SyncBranchAtRecordedLSN drains capture like SyncBranch for a command that
+// reads, pins or forks one point of a branch's history. When the drain fails,
+// for example because a collection drop degraded capture, the history up to
+// the branch's recorded head is still complete. If the caller named an LSN
+// (named) at or below that head, the command goes on without the drain.
+// Otherwise the error is returned and says which LSNs can still be used.
+// Without a named LSN the caller expects the latest writes, so it is refused.
+func (s *Services) SyncBranchAtRecordedLSN(ctx context.Context, branchID string, lsn int64, named bool) error {
+	err := s.SyncBranch(ctx, branchID)
+	if err == nil {
+		return nil
+	}
+	branch, branchErr := s.Branches.GetBranchByID(branchID)
+	if branchErr != nil {
+		return err
+	}
+	if named && lsn <= branch.HeadLSN {
+		return nil
+	}
+	return fmt.Errorf("%w; LSNs up to the recorded head %d can still be read and forked", err, branch.HeadLSN)
+}
+
 // RunSandboxSweeper reaps expired sandboxes while a managed API/MCP server runs.
 // CLI-only deployments can continue to schedule `argon sandbox sweep` themselves.
 func (s *Services) RunSandboxSweeper(ctx context.Context) {

@@ -547,7 +547,12 @@ func toolTimeTravelQuery(ctx context.Context, s *Server, args map[string]interfa
 	}
 	// The same capture barrier argon_diff uses, so the head includes a live
 	// sandbox's recent writes.
-	if err := s.services.SyncBranch(ctx, found.ID); err != nil {
+	// An explicit lsn at or below the recorded head can be read even when
+	// capture cannot drain, for example after capture degraded.
+	requested, lsnNamed := args["lsn"]
+	lsnNamed = lsnNamed && requested != nil
+	namedLSN, _ := requested.(float64)
+	if err := s.services.SyncBranchAtRecordedLSN(ctx, found.ID, int64(namedLSN), lsnNamed); err != nil {
 		return "", err
 	}
 	branch, err := s.services.Branches.GetBranchByID(found.ID)

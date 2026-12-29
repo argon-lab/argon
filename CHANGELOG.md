@@ -33,6 +33,13 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- After capture degrades, for example because a collection was dropped, the
+  history recorded before the gap can be read, pinned and forked again.
+  `argon time-travel query --lsn N`, `argon pin create --lsn N`,
+  `argon restore branch --lsn N` and the MCP tool `argon_time_travel_query`
+  with `lsn` go on when `N` is at or below the branch's recorded head. Without
+  an LSN they are still refused, and the error now says that LSNs up to the
+  recorded head can still be read and forked, naming that LSN (#334).
 - A checkout or sandbox contains the collections that were empty when they were
   imported, with their indexes. They were missing, so a sandbox accepted
   documents that a unique index on the source refuses. `N collection(s)` in the

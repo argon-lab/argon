@@ -1026,6 +1026,17 @@ and preserve the physical data. Rebuild/import into a new branch from a trusted
 state when a history gap cannot be repaired; do not clear a token to pretend
 that missing history was captured.
 
+The history recorded before the gap is still complete. When capture cannot
+drain, `argon time-travel query --lsn N`, `argon pin create --lsn N` and
+`argon restore branch --lsn N` still work for an `N` at or below the branch's
+recorded head, and so does the MCP tool `argon_time_travel_query` with `lsn`.
+Without an LSN they are refused, because they would otherwise promise the
+latest writes. The error names the recorded head, for example `LSNs up to the
+recorded head 8 can still be read and forked`. To recover, pin that LSN or
+fork it with `argon restore branch --lsn N --as <name>`; the new branch holds
+the recorded state. `argon branches list -p <project> -o json` shows each
+branch's `head_lsn`.
+
 ## Managed processes and lifecycle
 
 `argon console` and API processes supervise live capture and sweep expired
