@@ -126,7 +126,7 @@ var timeTravelQueryCmd = &cobra.Command{
 			return notFound(err, "branch %q", branchName)
 		}
 
-		if err := services.SyncBranch(cmd.Context(), branch.ID); err != nil {
+		if err := services.SyncBranchAtRecordedLSN(cmd.Context(), branch.ID, lsn, cmd.Flags().Changed("lsn")); err != nil {
 			return err
 		}
 		branch, err = services.Branches.GetBranchByID(branch.ID)
