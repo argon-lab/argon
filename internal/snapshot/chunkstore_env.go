@@ -10,16 +10,18 @@ import (
 
 // Environment configuration for the snapshot chunk store backend:
 //
-//	ARGON_SNAPSHOT_STORE   mongodb (default) | s3 | filesystem
+//	ARGON_SNAPSHOT_STORE   mongodb (default) | s3 | gcs | filesystem
 //	ARGON_S3_BUCKET        bucket name (required for s3)
 //	ARGON_S3_PREFIX        key prefix (default "argon/chunks")
 //	ARGON_S3_ENDPOINT      custom endpoint for MinIO/R2/Ceph (optional)
+//	ARGON_GCS_BUCKET       bucket name (required for gcs)
+//	ARGON_GCS_PREFIX       key prefix (default "argon/chunks")
 //	ARGON_SNAPSHOT_DIR     directory (required for filesystem)
 //
 // S3 credentials and region resolve through the standard AWS chain
 // (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION, shared config,
 // IAM roles). mongodb is the zero-configuration default so Argon works out
-// of the box; cloud deployments should set ARGON_SNAPSHOT_STORE=s3.
+// of the box. GCS uses Application Default Credentials.
 
 // NewChunkStoreFromEnv builds the chunk store selected by the environment,
 // returning the store and a short description for logs.
@@ -55,7 +57,21 @@ func NewChunkStoreFromEnv(ctx context.Context, db *mongo.Database) (ChunkStore, 
 		}
 		return store, "s3://" + bucket, nil
 
+	case "gcs":
+		bucket := os.Getenv("ARGON_GCS_BUCKET")
+		if bucket == "" {
+			return nil, "", fmt.Errorf("ARGON_SNAPSHOT_STORE=gcs requires ARGON_GCS_BUCKET")
+		}
+		store, err := NewGCSChunkStore(ctx, GCSConfig{
+			Bucket: bucket,
+			Prefix: os.Getenv("ARGON_GCS_PREFIX"),
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		return store, "gs://" + bucket, nil
+
 	default:
-		return nil, "", fmt.Errorf("unknown ARGON_SNAPSHOT_STORE %q (want mongodb, s3 or filesystem)", backend)
+		return nil, "", fmt.Errorf("unknown ARGON_SNAPSHOT_STORE %q (want mongodb, s3, gcs or filesystem)", backend)
 	}
 }

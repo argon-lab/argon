@@ -164,12 +164,15 @@ without one, fall back to full replay unchanged.
     region resolve through the standard AWS chain. Uploads of
     already-present content are skipped (HeadObject on the content
     address).
+  - `gcs` — `ARGON_GCS_BUCKET` (required) and `ARGON_GCS_PREFIX`. Google
+    Cloud Storage uses Application Default Credentials and creates chunks
+    only when no live object exists at the content address.
   - `filesystem` — `ARGON_SNAPSHOT_DIR`; sharded directories, atomic
     write-then-rename. For self-hosted deployments without an object
     store.
-  All three pass the same contract and end-to-end snapshot tests (S3 runs
-  against MinIO in CI); GC reclaims orphaned chunks through the same
-  interface, so no backend leaks storage.
+  All four share the same contract and end-to-end snapshot tests (S3 runs
+  against MinIO in CI and GCS runs against an opt-in emulator). GC reclaims
+  orphaned chunks through the same interface.
 - **Lookup**: materialization searches the leaf-most ancestry hop first — a
   leaf snapshot covers the entire inherited chain beneath it. Within a hop,
   the newest usable snapshot inside the segment's LSN window wins. At the
@@ -973,8 +976,8 @@ Current limitations (deliberate scope):
   physical database get real mongod reads with everything that implies.
 - WAL entries live in MongoDB and are reclaimed by retention-window GC once
   snapshots cover them; snapshot chunks can additionally live in an
-  S3-compatible or filesystem chunk store (see "Chunk store backends"
-  above). GCS is not yet a backend.
+  S3-compatible, GCS or filesystem chunk store (see "Chunk store backends"
+  above).
 - The published small-scale benchmark matrix includes native capture delay,
   end-to-end sandbox readiness and divergence storage categories. Expanded
   dataset/concurrency/depth matrices and longer recovery runs remain separate
@@ -993,8 +996,6 @@ top of the REST API.
 
 Planned next:
 
-- **GCS chunk-store backend** — a third cloud object store alongside
-  S3-compatible and filesystem.
 - **A read-your-writes barrier in the wire proxy** — an opt-in mode where
   the proxy holds a write's acknowledgement until the change-stream
   ingester confirms the entry has landed in the WAL, giving callers zero
