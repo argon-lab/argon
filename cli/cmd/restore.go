@@ -23,13 +23,20 @@ is how it is recovered. A reset to a point inside discarded history is
 refused, because that point is no longer on the branch's timeline.`,
 }
 
-// restoreTarget resolves the --lsn/--time flags to a concrete LSN.
-func restoreTarget(cmd *cobra.Command, services *walcli.Services, branchID string) (int64, error) {
+// restoreTargetWith resolves the --lsn/--time flags to a concrete LSN. When
+// recordedOnly is set ("restore branch"), a failed drain does not stop an
+// --lsn at or below the branch's recorded head.
+func restoreTargetWith(cmd *cobra.Command, services *walcli.Services, branchID string, recordedOnly bool) (int64, error) {
 	lsnSet := cmd.Flags().Changed("lsn")
 	if lsnSet == cmd.Flags().Changed("time") {
 		return 0, fmt.Errorf("exactly one of --lsn or --time is required")
 	}
-	if err := services.SyncBranch(cmd.Context(), branchID); err != nil {
+	lsn, _ := cmd.Flags().GetInt64("lsn")
+	if recordedOnly {
+		if err := services.SyncBranchAtRecordedLSN(cmd.Context(), branchID, lsn, lsnSet); err != nil {
+			return 0, err
+		}
+	} else if err := services.SyncBranch(cmd.Context(), branchID); err != nil {
 		return 0, err
 	}
 	if lsnSet {
@@ -96,7 +103,7 @@ var restorePreviewCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		target, err := restoreTarget(cmd, services, branchID)
+		target, err := restoreTargetWith(cmd, services, branchID, false)
 		if err != nil {
 			return err
 		}
@@ -139,7 +146,7 @@ var restoreResetCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		target, err := restoreTarget(cmd, services, branchID)
+		target, err := restoreTargetWith(cmd, services, branchID, false)
 		if err != nil {
 			return err
 		}
@@ -203,7 +210,7 @@ var restoreBranchCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		target, err := restoreTarget(cmd, services, branchID)
+		target, err := restoreTargetWith(cmd, services, branchID, true)
 		if err != nil {
 			return err
 		}

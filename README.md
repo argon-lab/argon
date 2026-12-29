@@ -208,7 +208,7 @@ or [an OpenAI Agents SDK agent in a sandbox](examples/openai_agents_sandbox.py).
 ```bash
 claude mcp add argon -- argon mcp        # 16 tools: sandbox, diff, merge, undo, pins
 # Install the published Python SDK and LangGraph adapter.
-python3 -m pip install 'argon-agents[langgraph]==0.5.0'
+python3 -m pip install 'argon-agents[langgraph]==0.6.0'
 ```
 
 Start `argon console --no-browser` in another terminal, then:
@@ -282,7 +282,7 @@ window can be reclaimed unless a pin protects it.
 | **Real databases** | `argon checkout` / `argon proxy` | any driver, real mongod; proxy serves stable `mongodb://host/<project>~<branch>` URIs |
 | **Write capture** | `argon watch` | exact change-stream images → history, one actor label per branch |
 | **Branching** | `argon branches create` | a metadata write; copies no documents |
-| **Time travel** | `argon time-travel query` | query captured document states at retained LSNs; restore/pin also accept timestamps |
+| **Time travel** | `argon time-travel query` | query captured document states at a retained LSN or timestamp |
 | **Restore** | `argon restore preview/reset/branch` | rewind a released branch or fork retained history |
 | **Web console** | `argon console` | local UI + REST API in one command |
 

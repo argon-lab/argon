@@ -8,6 +8,12 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
+// PlainDocument prepares a document for plain JSON output, where an embedded
+// document in _id must be an object like any other.
+func PlainDocument(doc bson.M) bson.M {
+	return wal.PlainDocument(doc)
+}
+
 // CanonicalDocumentJSON preserves BSON numeric widths and special types.
 // The returned paths identify literal dollar-key documents relative to the supplied path segments,
 // using the same notation as saved merge plans.

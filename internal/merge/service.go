@@ -24,6 +24,7 @@ package merge
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -80,6 +81,15 @@ type Change struct {
 	storedKey bson.RawValue
 }
 
+// MarshalJSON writes an embedded document in _id as an object.
+func (c Change) MarshalJSON() ([]byte, error) {
+	type plain Change
+	c.ID = wal.PlainJSON(c.ID)
+	c.Before = wal.PlainDocument(c.Before)
+	c.Document = wal.PlainDocument(c.Document)
+	return json.Marshal(plain(c))
+}
+
 // Conflict is a document both sides changed differently since the fork.
 type Conflict struct {
 	Collection string `bson:"collection" json:"collection"`
@@ -92,6 +102,15 @@ type Conflict struct {
 	OursRaw      bson.Raw `bson:"ours,omitempty" json:"-"`
 	TheirsRaw    bson.Raw `bson:"theirs,omitempty" json:"-"`
 	SortedImages []string `bson:"sorted_images,omitempty" json:"sorted_images,omitempty"`
+}
+
+// MarshalJSON writes an embedded document in _id as an object.
+func (c Conflict) MarshalJSON() ([]byte, error) {
+	type plain Conflict
+	c.Base = wal.PlainDocument(c.Base)
+	c.Ours = wal.PlainDocument(c.Ours)
+	c.Theirs = wal.PlainDocument(c.Theirs)
+	return json.Marshal(plain(c))
 }
 
 // Plan is a persisted, reviewable merge proposal.

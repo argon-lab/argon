@@ -138,8 +138,9 @@ func toolDescriptors() []map[string]interface{} {
 			}),
 		},
 		{
-			"name":        "argon_sandbox_discard",
-			"description": "Delete a sandbox immediately and reclaim its storage. Unmerged changes are lost.",
+			"name": "argon_sandbox_discard",
+			"description": "Delete a sandbox immediately and reclaim its storage. Unmerged changes are lost. " +
+				"A branch that was never a sandbox is refused.",
 			"inputSchema": schema([]string{"project", "branch"}, map[string]interface{}{
 				"project": str("Project name"),
 				"branch":  str("Sandbox branch name"),
@@ -178,7 +179,7 @@ func toolDescriptors() []map[string]interface{} {
 				"collection": str("Collection to read"),
 				"lsn":        num("LSN to read at (default: the branch head)"),
 				"skip":       num("Documents to skip (default 0)"),
-				"limit":      num("Most documents to return (default 50, at most 500)"),
+				"limit":      num("Most documents to return, 1 to 500 (default 50)"),
 			}),
 		},
 		{
@@ -228,7 +229,7 @@ func toolDescriptors() []map[string]interface{} {
 				"before the range. Optionally restricted to one actor's writes. Or pass merge_plan_id " +
 				"(the plan ID from argon_merge_preview, as passed to argon_merge_apply) to revert exactly the changes " +
 				"that merge made on the branch it was applied to. " +
-				"Use dry_run to preview.",
+				"Use dry_run to list the documents it would change or skip, without applying it.",
 			"inputSchema": schema([]string{"project", "branch"}, map[string]interface{}{
 				"project":       str("Project name"),
 				"branch":        str("Branch name"),
@@ -546,7 +547,12 @@ func toolTimeTravelQuery(ctx context.Context, s *Server, args map[string]interfa
 	}
 	// The same capture barrier argon_diff uses, so the head includes a live
 	// sandbox's recent writes.
-	if err := s.services.SyncBranch(ctx, found.ID); err != nil {
+	// An explicit lsn at or below the recorded head can be read even when
+	// capture cannot drain, for example after capture degraded.
+	requested, lsnNamed := args["lsn"]
+	lsnNamed = lsnNamed && requested != nil
+	namedLSN, _ := requested.(float64)
+	if err := s.services.SyncBranchAtRecordedLSN(ctx, found.ID, int64(namedLSN), lsnNamed); err != nil {
 		return "", err
 	}
 	branch, err := s.services.Branches.GetBranchByID(found.ID)
@@ -571,7 +577,10 @@ func toolTimeTravelQuery(ctx context.Context, s *Server, args map[string]interfa
 	if err != nil {
 		return "", err
 	}
-	page, total := s.services.TimeTravel.PageDocuments(docsByID, skip, limit)
+	page, total, err := s.services.TimeTravel.PageDocuments(docsByID, skip, limit)
+	if err != nil {
+		return "", err
+	}
 	documents := make([]json.RawMessage, 0, len(page))
 	for _, doc := range page {
 		raw, err := sortedExtJSON(doc)
@@ -666,7 +675,7 @@ func toolDiff(ctx context.Context, s *Server, args map[string]interface{}) (stri
 	if err != nil {
 		return "", err
 	}
-	if err := s.services.SyncBranch(ctx, branchID); err != nil {
+	if err := s.services.SyncBranchAndParent(ctx, branchID); err != nil {
 		return "", err
 	}
 	plan, err := s.services.Merge.Compute(branchID)
@@ -686,7 +695,7 @@ func toolMergePreview(ctx context.Context, s *Server, args map[string]interface{
 	if err != nil {
 		return "", err
 	}
-	if err := s.services.SyncBranch(ctx, branchID); err != nil {
+	if err := s.services.SyncBranchAndParent(ctx, branchID); err != nil {
 		return "", err
 	}
 	plan, err := s.services.Merge.Preview(ctx, branchID)
@@ -717,7 +726,7 @@ func toolMergeApply(ctx context.Context, s *Server, args map[string]interface{})
 	if err != nil {
 		return "", err
 	}
-	if err := s.services.SyncBranch(ctx, plan.SourceBranchID); err != nil {
+	if err := s.services.SyncBranchAndParent(ctx, plan.SourceBranchID); err != nil {
 		return "", err
 	}
 	result, err := s.services.Merge.Apply(ctx, planID, argString(args, "strategy"))
@@ -741,6 +750,11 @@ func undoLSN(args map[string]interface{}, key string) (int64, error) {
 	}
 	return int64(f), nil
 }
+
+// undoPreviewLimit keeps a dry run of a large undo from filling an agent's
+// context. It applies to the reverts, the conflicts and the unrecoverable
+// documents separately, so many reverts do not hide a conflict.
+const undoPreviewLimit = 50
 
 func toolUndo(ctx context.Context, s *Server, args map[string]interface{}) (string, error) {
 	// Check every argument's type before anything is planned or applied: a
@@ -796,6 +810,7 @@ func toolUndo(ctx context.Context, s *Server, args map[string]interface{}) (stri
 		plan.FromLSN, plan.ToLSN, len(plan.Compensations), len(plan.Conflicts), len(plan.Unrecoverable))
 
 	if argBool(args, "dry_run") {
+		walcli.WriteUndoPlanItems(&sb, plan, undoPreviewLimit)
 		sb.WriteString("Dry run: nothing applied.")
 		return sb.String(), nil
 	}
@@ -835,7 +850,11 @@ func toolPinCreate(ctx context.Context, s *Server, args map[string]interface{}) 
 	if err := s.services.SyncBranch(ctx, branchID); err != nil {
 		return "", err
 	}
-	lsn, err := optionalInt(args, "lsn", 0)
+	branch, err := s.services.Branches.GetBranchByID(branchID)
+	if err != nil {
+		return "", err
+	}
+	lsn, err := optionalInt(args, "lsn", branch.HeadLSN)
 	if err != nil {
 		return "", err
 	}

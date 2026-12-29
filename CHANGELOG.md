@@ -11,10 +11,80 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+### Added
+
+- `argon time-travel query --time T` reads a branch as of an RFC 3339
+  timestamp, like `restore` and `pin create`. The output gives the LSN it used.
+- An undo dry run lists the affected documents over MCP and REST, too.
+  `argon_undo` with `dry_run` shows the documents to restore or delete, the
+  conflicts and the unrecoverable ones, up to 50 of each. The REST endpoint
+  returns them in the new key `plan`, and accepts `?format=ejson` for a dry
+  run. Its counts are unchanged (#347).
+
+### Changed
+
+- `argon status` and `argon doctor` name the project and branch of each
+  capture instead of its branch ID. With `-o json`, `capture_last_reported`
+  has `project` and `branch` next to `branch_id`.
+- `time-travel query` refuses a `limit` outside 1–500 and a negative `skip` on
+  the CLI, over REST (400) and in the MCP tool `argon_time_travel_query`. It
+  used 500 and 0 instead without saying so. On the CLI, `--limit` and `--skip`
+  without `--collection` are refused, too.
+
 ### Fixed
 
 - `argon pin create` and `POST /api/v1/projects/:project/pins` now reject a
   pin name that is blank after trimming.
+- After capture degrades, for example because a collection was dropped, the
+  history recorded before the gap can be read, pinned and forked again.
+  `argon time-travel query --lsn N`, `argon pin create --lsn N`,
+  `argon restore branch --lsn N` and the MCP tool `argon_time_travel_query`
+  with `lsn` go on when `N` is at or below the branch's recorded head. Without
+  an LSN they are still refused, and the error now says that LSNs up to the
+  recorded head can still be read and forked, naming that LSN (#334).
+- A checkout or sandbox contains the collections that were empty when they were
+  imported, with their indexes. They were missing, so a sandbox accepted
+  documents that a unique index on the source refuses. `N collection(s)` in the
+  CLI and the REST response counts them. This works for existing imports made
+  by 2.11.0 or later, too (#346).
+- `argon sandbox discard`, `DELETE /sandboxes/{branch}` and
+  `argon_sandbox_discard` refuse a branch that was never a sandbox. Before,
+  they deleted any branch except `main`. Sandboxes are now marked, and the
+  mark stays after `keep`. A sandbox that was kept by an earlier release and
+  has no credential is not marked, so `discard` refuses it: delete it with
+  `argon branches delete`, which still deletes any branch except `main` (#341).
+- Checking out a branch that is already checked out no longer reports 0
+  collections and 0 documents. The CLI prints `Already checked out`, and
+  `argon checkout -o json` and the REST endpoint answer
+  `"already_checked_out": true` without the counts.
+- A branch or sandbox can be read, pinned, snapshotted and forked while the
+  capture of its parent is degraded. Only `diff`, `merge preview` and
+  `merge apply` need the current state of the parent, and their error now
+  names it: `parent branch "main": …` (#335).
+- An undo on a checked-out branch is recorded as actor `undo`, as on a
+  released one, instead of the capture's own actor (`ingest`). `undo --actor
+  ingest` no longer selects the writes of an earlier undo. The entries of an
+  undone merge carry its plan in metadata `undone_merge_plan` (#342).
+- Pinning LSN 0 (`argon pin create --lsn 0`, REST `"lsn": 0` and the MCP tool
+  `argon_pin_create`) pins LSN 0. It pinned the current head instead. On a
+  fork, where LSN 0 is outside the branch's range, it is refused.
+- Plain JSON shows an embedded document in `_id` as an object with its fields
+  in order. It was a list of `Key`/`Value` pairs in `time-travel query`,
+  `diff` and `undo --dry-run` on the CLI, and in the time-travel, diff and
+  merge-plan endpoints.
+
+## [2.14.1] - 2026-12-28
+
+### Fixed
+
+- REST endpoints that decode JSON now return HTTP 400 for unknown fields
+  or extra data after the first JSON value. Remove unused keys from request
+  bodies. For example, sandbox creation accepts `credential` and
+  `ttl_minutes`. In 2.14.0, sending `credentials` (plural) could return a
+  connection string with the engine's MongoDB credentials. Use
+  `"credential": true` to request a sandbox-scoped user. Check existing
+  callers for `credentials` or `ttl_seconds`. Optional bodies can still
+  be empty. Checkout validates its request before creating a database (#337).
 
 ## [2.14.0] - 2026-12-28
 
@@ -1686,7 +1756,9 @@ project's first commit is 2025-05-27 — and have been removed. Performance
 numbers now live only in the reproducible benchmark suite
 (https://github.com/argon-lab/benchmarks).
 
-[Unreleased]: https://github.com/argon-lab/argon/compare/v2.4.1...HEAD
+[Unreleased]: https://github.com/argon-lab/argon/compare/v2.14.1...HEAD
+[2.14.1]: https://github.com/argon-lab/argon/releases/tag/v2.14.1
+[2.14.0]: https://github.com/argon-lab/argon/releases/tag/v2.14.0
 [2.4.1]: https://github.com/argon-lab/argon/releases/tag/v2.4.1
 [2.4.0]: https://github.com/argon-lab/argon/releases/tag/v2.4.0
 [2.3.3]: https://github.com/argon-lab/argon/releases/tag/v2.3.3

@@ -40,7 +40,8 @@ func positionSHA256(token bson.Raw, startAt *primitive.Timestamp) []byte {
 type captureSnapshot struct {
 	Branch  wal.Branch `bson:"branch"`
 	Project *struct {
-		Importing bool `bson:"importing"`
+		Name      string `bson:"name"`
+		Importing bool   `bson:"importing"`
 	} `bson:"project"`
 	// A missing head cannot verify a checkpoint at LSN zero.
 	BranchHead   *int64               `bson:"branch_head"`
@@ -78,7 +79,7 @@ func captureSnapshots(ctx context.Context, metadata *mongo.Database, branchID *s
 			{{Key: "$project", Value: bson.M{"branch": 1, "project": bson.M{"$first": "$project"}, "checkpoint": bson.M{"$first": "$checkpoint"}}}},
 			{{Key: "$project", Value: bson.M{
 				"branch": 1, "branch_head": "$branch.head_lsn",
-				"project._id": 1, "project.importing": 1,
+				"project._id": 1, "project.name": 1, "project.importing": 1,
 				"checkpoint_id": "$checkpoint._id", "capture_status": "$checkpoint.capture_status",
 				"resume_token": "$checkpoint.resume_token", "start_at": "$checkpoint.start_at",
 			}}},
@@ -186,6 +187,10 @@ func (snapshot *captureSnapshot) report() (*CaptureReport, error) {
 		if err := bson.Unmarshal(snapshot.Stored, &fields); err != nil {
 			return nil, err
 		}
+	}
+	// An orphaned branch has no project to name; its ID identifies it.
+	if snapshot.Project != nil && snapshot.Project.Name != "" && snapshot.Branch.Name != "" {
+		fields["project"], fields["branch"] = snapshot.Project.Name, snapshot.Branch.Name
 	}
 	return &CaptureReport{Status: status, Fields: fields, Healthy: healthy}, nil
 }

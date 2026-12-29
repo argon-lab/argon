@@ -34,6 +34,12 @@ access only to this sandbox. Set `"credential": true` in the
 for the same result. Save the URI from the create response. Argon returns
 the password once. See [required MongoDB roles](OPERATIONS.md#exposure-and-credentials).
 
+When creating a sandbox over REST, send a single JSON object such as
+`{"credential":true,"ttl_minutes":10}`. Check the response before sharing
+the URI. Unknown fields return HTTP 400. On 2.14.0 and earlier, a misspelling
+such as `credentials` is silently ignored and the URI can carry the engine's
+own access.
+
 MCP and REST sandboxes wait for capture readiness and drain before returning
 URIs. Their server processes also sweep expired sandboxes every minute. With
 the bare CLI, add `--watch --actor <run-label>` to `sandbox create` (or keep
@@ -96,15 +102,19 @@ for every sandbox it hands out — no extra process.
 
 `argon_time_travel_query` reads one collection as it was at an earlier `lsn`
 (default: the branch head), paged with `skip` and `limit`. Like `argon_diff`,
-it refuses to read a branch whose capture is incomplete. Documents come back
-as relaxed Extended JSON with their keys in sorted order at every level, so
-the same read gives the same bytes.
+it refuses to read a branch whose capture is incomplete, unless the call names
+an `lsn` at or below the branch's recorded head: the history up to that head
+is still complete, so that read goes ahead. Documents come back as relaxed
+Extended JSON with their keys in sorted order at every level, so the same
+read gives the same bytes.
 
 `argon_undo` reverts an LSN range (`from_lsn`, optional `to_lsn` and `actor`)
 or, with `merge_plan_id` (the plan ID `argon_merge_preview` returns and
 `argon_merge_apply` takes), exactly the changes that merge made on the branch
 it was applied to; pass that branch as `branch`. `merge_plan_id` cannot be
-combined with `from_lsn`, `to_lsn` or `actor`; `dry_run` previews either form.
+combined with `from_lsn`, `to_lsn` or `actor`; `dry_run` previews either form:
+it lists the documents to restore or delete, the conflicts with who changed
+them later, and the unrecoverable ones, up to 50 of each.
 
 A tool refuses arguments that do not fit its schema: an unknown name, a
 missing or blank required argument, or a value of the wrong type. The call
@@ -330,7 +340,7 @@ POST   /api/v1/projects/:p/branches/:b/merge-preview
 GET    /api/v1/merge-plans?project=:p
 GET    /api/v1/merge-plans/:id
 POST   /api/v1/merge-plans/:id/apply                   {strategy?}
-POST   /api/v1/projects/:p/branches/:b/undo            {from_lsn, to_lsn?, actor?, dry_run?} or {merge_plan_id, dry_run?}
+POST   /api/v1/projects/:p/branches/:b/undo            {from_lsn, to_lsn?, actor?, dry_run?} or {merge_plan_id, dry_run?}; ?format=ejson with dry_run
 GET    /api/v1/projects/:p/branches/:b/entries         ?from_lsn&to_lsn&actor&collection&order&limit
 GET    /api/v1/projects/:p/branches/:b/time-travel
 GET    /api/v1/projects/:p/branches/:b/time-travel/query  ?lsn&collection&skip&limit
@@ -344,6 +354,11 @@ POST   /api/v1/projects/:p/pins/:name/sandboxes        {name?, ttl_minutes?, act
 GET    /api/v1/meta
 GET    /api/v1/status/ingesters
 ```
+
+An undo with `dry_run` also returns `plan`, in the shape of `argon undo
+--dry-run -o json`: `compensations` with each document before and after,
+`conflicts` and `unrecoverable`. The three counts stay beside it. Add
+`?format=ejson` for lossless values.
 
 `GET /api/v1/projects/:p/branches/:b/time-travel` returns `branch_id`,
 `branch_name`, `earliest_lsn`, `latest_lsn`, `earliest_time`, `latest_time`
@@ -367,10 +382,10 @@ everything reclaimed after `ARGON_DEMO_TTL_MINUTES` (default 60).
 
 ## Python — argon-agents
 
-Install SDK v0.5.0 from PyPI, with `[langgraph]` for the checkpointer:
+Install SDK v0.6.0 from PyPI, with `[langgraph]` for the checkpointer:
 
 ```bash
-python3 -m pip install 'argon-agents[langgraph]==0.5.0'
+python3 -m pip install 'argon-agents[langgraph]==0.6.0'
 ```
 
 Start `argon console --no-browser` in another terminal. It listens on port

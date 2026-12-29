@@ -801,6 +801,10 @@ Where the definitions come from:
 A branch without its own record uses its nearest ancestor's definitions as
 they are now, not as they were at the fork point: indexes are not versioned.
 
+A checkout also creates the recorded collections that have no documents, for
+example a collection that was empty when it was imported, and builds their
+indexes. They count as collections in the result.
+
 When building them a checkout:
 
 - builds a TTL index without `expireAfterSeconds`, so a sandbox never deletes
@@ -1022,6 +1026,17 @@ and preserve the physical data. Rebuild/import into a new branch from a trusted
 state when a history gap cannot be repaired; do not clear a token to pretend
 that missing history was captured.
 
+The history recorded before the gap is still complete. When capture cannot
+drain, `argon time-travel query --lsn N`, `argon pin create --lsn N` and
+`argon restore branch --lsn N` still work for an `N` at or below the branch's
+recorded head, and so does the MCP tool `argon_time_travel_query` with `lsn`.
+Without an LSN they are refused, because they would otherwise promise the
+latest writes. The error names the recorded head, for example `LSNs up to the
+recorded head 8 can still be read and forked`. To recover, pin that LSN or
+fork it with `argon restore branch --lsn N --as <name>`; the new branch holds
+the recorded state. `argon branches list -p <project> -o json` shows each
+branch's `head_lsn`.
+
 ## Managed processes and lifecycle
 
 `argon console` and API processes supervise live capture and sweep expired
@@ -1117,6 +1132,10 @@ credentials and preserves their original SCRAM authentication database via
 `authSource`. Share it only with clients trusted with the engine's database
 permissions. For other clients, provision restricted users or separate
 deployments. API bearer authentication controls access to the API only.
+
+Capture status names each branch as `project/branch`; with `-o json`, `project`
+and `branch` stand next to `branch_id`. A branch whose project no longer exists
+is shown by its ID.
 
 Capture status may include `last_captured_at`, `last_event_at`, `head_lsn` and
 `last_event_lag_ms`. Lag is the last event wall-clock-to-checkpoint sample, not

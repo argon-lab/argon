@@ -2,8 +2,8 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"os"
 
 	"github.com/argon-lab/argon/v2/pkg/walcli"
 	"github.com/spf13/cobra"
@@ -115,34 +115,14 @@ Use "argon time-travel info" to find LSNs, and --dry-run to preview.`,
 				fmt.Printf(" for actor %q", plan.Actor)
 			}
 			fmt.Printf(": %d document(s) to revert\n", len(plan.Compensations))
-			for _, c := range plan.Compensations {
-				action := "restore"
-				if c.Restore == nil {
-					action = "delete "
-				}
-				fmt.Printf("  %s %s/%s\n", action, c.Collection, walcli.FormatDocumentID(c.DocumentID))
-			}
-			for _, c := range plan.Conflicts {
-				fmt.Printf("  CONFLICT %s/%s: modified by %q at LSN %d — skipped\n",
-					c.Collection, walcli.FormatDocumentID(c.DocumentID), c.OtherActor, c.AtLSN)
-			}
-			if docs := plan.UnrecoverableDocuments(); len(docs) == len(plan.Unrecoverable) {
-				for _, d := range docs {
-					fmt.Printf("  UNRECOVERABLE %s/%s: no pre-image available — skipped\n", d[0], walcli.FormatDocumentID(d[1]))
-				}
-			} else {
-				for _, u := range plan.Unrecoverable {
-					fmt.Printf("  UNRECOVERABLE %s: no pre-image available — skipped\n", u)
-				}
-			}
-
+			walcli.WriteUndoPlanItems(os.Stdout, plan, 0)
 		}
 
 		if dryRun {
 			if jsonOutput(cmd) {
 				var view any = plan
 				if canonical {
-					view, err = extendedUndoPlan(plan)
+					view, err = walcli.ExtendedUndoPlan(plan)
 					if err != nil {
 						return err
 					}
@@ -163,45 +143,6 @@ Use "argon time-travel info" to find LSNs, and --dry-run to preview.`,
 		fmt.Printf("Done: %d restored, %d deleted.\n", restored, deleted)
 		return nil
 	},
-}
-
-func extendedUndoPlan(plan *undoPlan) (any, error) {
-	type compensation struct {
-		Collection         string          `json:"collection"`
-		DocumentID         string          `json:"document_id"`
-		ID                 json.RawMessage `json:"id"`
-		Restore            json.RawMessage `json:"restore"`
-		Before             json.RawMessage `json:"before"`
-		LiteralDollarPaths []string        `json:"literal_dollar_paths,omitempty"`
-	}
-	view := struct {
-		*undoPlan
-		Compensations []compensation `json:"compensations"`
-	}{undoPlan: plan}
-	if plan.Compensations != nil {
-		view.Compensations = make([]compensation, 0, len(plan.Compensations))
-	}
-	for _, c := range plan.Compensations {
-		// Encode one wrapper so the typed ID and any nested images follow
-		// the same encoding rules. Nil images represent absent documents.
-		raw, paths, err := walcli.CanonicalDocumentJSON(map[string]any{"id": c.ID, "restore": c.Restore, "before": c.Before})
-		if err != nil {
-			return nil, fmt.Errorf("compensation for %s/%s: %w", c.Collection, c.DocumentID, err)
-		}
-		item := compensation{Collection: c.Collection, DocumentID: c.DocumentID}
-		if err := json.Unmarshal(raw, &item); err != nil {
-			return nil, err
-		}
-		if c.Restore == nil {
-			item.Restore = json.RawMessage("null")
-		}
-		if c.Before == nil {
-			item.Before = json.RawMessage("null")
-		}
-		item.LiteralDollarPaths = paths
-		view.Compensations = append(view.Compensations, item)
-	}
-	return view, nil
 }
 
 func init() {

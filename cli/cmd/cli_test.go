@@ -351,6 +351,21 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 	if pin["lsn"].(float64) <= 0 {
 		t.Fatal("pin did not capture seeded data")
 	}
+	t.Run("pin create takes LSN 0 literally", func(t *testing.T) {
+		zero := call("pin", "create", "-p", project, "--name", "start", "--lsn", "0")["pin"].(map[string]any)
+		if zero["lsn"] != float64(0) {
+			t.Errorf("--lsn 0 pinned LSN %v", zero["lsn"])
+		}
+		call("branches", "create", "zero-fork", "-p", project)
+		_, stderr, err := invokeCLI(t, uri, "pin", "create", "-p", project, "-b", "zero-fork", "--name", "fork-start", "--lsn", "0")
+		if err == nil || !strings.Contains(stderr, "outside branch range") {
+			t.Errorf("--lsn 0 on a fork: %v %s", err, stderr)
+		}
+		_, stderr, err = invokeCLI(t, uri, "pin", "create", "-p", project, "--name", "both", "--lsn", "0", "--time", "2026-01-01T00:00:00Z")
+		if err == nil || !strings.Contains(stderr, "mutually exclusive") {
+			t.Errorf("--lsn 0 with --time: %v %s", err, stderr)
+		}
+	})
 	t.Run("collection query prints one document per line in key order", func(t *testing.T) {
 		out, stderr, err := invokeCLI(t, uri, "time-travel", "query", "-p", project, "--lsn", fmtLSN(pin["lsn"].(float64)), "-c", "accounts")
 		if err != nil {
@@ -407,6 +422,29 @@ func TestCLIPinnedWorkflowJSON(t *testing.T) {
 		lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 		if len(lines) != 50 || !strings.Contains(stderr, "showing 50 of 51 documents") {
 			t.Fatalf("default page: got %d lines and stderr %q, want 50 lines and showing 50 of 51 documents", len(lines), stderr)
+		}
+	})
+	t.Run("time travel refuses a page out of range", func(t *testing.T) {
+		for _, tc := range []struct{ flag, value, want string }{
+			{"--limit", "0", "limit must be between 1 and 500"},
+			{"--limit", "-1", "limit must be between 1 and 500"},
+			{"--limit", "501", "limit must be between 1 and 500"},
+			{"--skip", "-1", "skip must be at least 0"},
+		} {
+			_, stderr, err := invokeCLI(t, uri, "time-travel", "query", "-p", project, "-c", "pagination", tc.flag, tc.value)
+			if err == nil || !strings.Contains(stderr, tc.want) {
+				t.Errorf("%s %s: want %q, got %v %s", tc.flag, tc.value, tc.want, err, stderr)
+			}
+			_, stderr, err = invokeCLI(t, uri, "time-travel", "query", "-p", project, tc.flag, "1")
+			if err == nil || !strings.Contains(stderr, "require --collection") {
+				t.Errorf("%s without --collection: %v %s", tc.flag, err, stderr)
+			}
+		}
+		for limit, want := range map[string]string{"1": "showing 1 of 51", "500": "showing 51 of 51"} {
+			_, stderr, err := invokeCLI(t, uri, "time-travel", "query", "-p", project, "-c", "pagination", "--limit", limit)
+			if err != nil || !strings.Contains(stderr, want) {
+				t.Errorf("--limit %s: want %q, got %v %s", limit, want, err, stderr)
+			}
 		}
 	})
 	t.Run("time travel summary defaults to head", func(t *testing.T) {

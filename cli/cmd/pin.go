@@ -63,7 +63,7 @@ var pinCreateCmd = &cobra.Command{
 			return notFound(err, "branch %q", branchName)
 		}
 
-		if err := services.SyncBranch(cmd.Context(), branch.ID); err != nil {
+		if err := services.SyncBranchAtRecordedLSN(cmd.Context(), branch.ID, lsn, cmd.Flags().Changed("lsn")); err != nil {
 			return err
 		}
 		branch, err = services.Branches.GetBranchByID(branch.ID)
@@ -72,7 +72,7 @@ var pinCreateCmd = &cobra.Command{
 		}
 
 		if atTime != "" {
-			if lsn != 0 {
+			if cmd.Flags().Changed("lsn") {
 				return fmt.Errorf("--lsn and --time are mutually exclusive")
 			}
 			t, err := time.Parse(time.RFC3339, atTime)
@@ -83,6 +83,8 @@ var pinCreateCmd = &cobra.Command{
 			if err != nil {
 				return fmt.Errorf("failed to resolve time to LSN: %w", err)
 			}
+		} else if !cmd.Flags().Changed("lsn") {
+			lsn = branch.HeadLSN
 		}
 
 		p, err := services.Pins.Create(project.ID, branch.ID, name, lsn, note)
@@ -241,7 +243,7 @@ func init() {
 	pinCreateCmd.Flags().StringP("project", "p", "", "Project name (required)")
 	pinCreateCmd.Flags().StringP("branch", "b", "main", "Branch to pin")
 	pinCreateCmd.Flags().String("name", "", "Pin name, unique per project (required)")
-	pinCreateCmd.Flags().Int64("lsn", 0, "LSN to pin (default: current head)")
+	pinCreateCmd.Flags().Int64("lsn", 0, "LSN to pin (defaults to branch head if omitted)")
 	pinCreateCmd.Flags().String("time", "", "Pin the state as of this RFC3339 time instead of an LSN")
 	pinCreateCmd.Flags().String("note", "", "Free-form note")
 	_ = pinCreateCmd.MarkFlagRequired("project")

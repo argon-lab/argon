@@ -139,6 +139,26 @@ func TestSandboxKeepAndReleaseOnPlainBranchCLI(t *testing.T) {
 		t.Fatalf("keep must refuse a branch without a TTL: %v %s", err, stderr)
 	}
 
+	// discard is for sandboxes, also kept ones. branches delete takes any branch.
+	for _, step := range []struct {
+		args    []string
+		refused string
+	}{
+		{args: []string{"branches", "create", "work", "-p", "keep"}},
+		{args: []string{"sandbox", "discard", "-p", "keep", "-b", "work"}, refused: "branch work is not a sandbox"},
+		{args: []string{"branches", "delete", "work", "-p", "keep"}},
+		{args: []string{"sandbox", "create", "-p", "keep", "--name", "box"}},
+		{args: []string{"sandbox", "discard", "-p", "keep", "-b", "box"}},
+		{args: []string{"sandbox", "create", "-p", "keep", "--name", "kept"}},
+		{args: []string{"sandbox", "keep", "-p", "keep", "-b", "kept"}},
+		{args: []string{"sandbox", "discard", "-p", "keep", "-b", "kept"}},
+	} {
+		_, stderr, err := invokeCLI(t, uri, step.args...)
+		if (err != nil) != (step.refused != "") || !strings.Contains(stderr, step.refused) {
+			t.Fatalf("%v: %v %s", step.args, err, stderr)
+		}
+	}
+
 	stdout, stderr, err := invokeCLI(t, uri, "release", "-p", "keep", "-b", "main")
 	if err != nil || !strings.Contains(stdout, "branch main is not checked out; nothing to release") {
 		t.Fatalf("release of a branch not checked out: %v %q %s", err, stdout, stderr)

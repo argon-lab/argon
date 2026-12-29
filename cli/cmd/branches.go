@@ -143,7 +143,7 @@ var branchesDeleteCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		err = services.Sandbox.Discard(cmd.Context(), branch.ID)
+		err = services.Sandbox.DeleteBranch(cmd.Context(), branch.ID)
 		if err != nil {
 			return fmt.Errorf("failed to delete branch: %w", err)
 		}

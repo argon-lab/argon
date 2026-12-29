@@ -430,9 +430,17 @@ func (r *Router) timeTravelQuery(c *gin.Context) {
 		abortErr(c, http.StatusBadRequest, err)
 		return
 	}
-	documents, total := r.services.TimeTravel.PageDocuments(docsByID, skip, limit)
-	response := gin.H{"lsn": lsn, "collection": collection, "total": total, "documents": documents}
+	documents, total, err := r.services.TimeTravel.PageDocuments(docsByID, skip, limit)
+	if err != nil {
+		abortErr(c, http.StatusBadRequest, err)
+		return
+	}
+	response := gin.H{"lsn": lsn, "collection": collection, "total": total}
 	if !canonical {
+		for i, doc := range documents {
+			documents[i] = walcli.PlainDocument(doc)
+		}
+		response["documents"] = documents
 		c.JSON(http.StatusOK, response)
 		return
 	}
@@ -575,7 +583,7 @@ func (r *Router) extendSandbox(c *gin.Context) {
 	var body struct {
 		TTLMinutes float64 `json:"ttl_minutes" binding:"required"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil {
+	if err := bindJSON(c, &body); err != nil {
 		abortBindErr(c, err, &body)
 		return
 	}

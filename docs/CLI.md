@@ -244,13 +244,17 @@ misread a literal key as a typed value.
 
 ```
 argon time-travel info  -p P -b B
-argon time-travel query -p P -b B [--lsn N] [-c collection [--limit N] [--skip N]]
-    Omit --lsn to query the current branch head; --lsn 0 still selects LSN zero.
+argon time-travel query -p P -b B [--lsn N | --time T] [-c collection [--limit N] [--skip N]]
+    Omit both to query the current branch head; --lsn 0 still selects LSN zero.
+    --time takes an RFC 3339 timestamp and reads the last write at or before it,
+    for example --time 2026-07-07T14:00:00Z. The output gives the LSN it used,
+    so --lsn can repeat the same read. A time in the future or before the
+    branch's first entry is refused.
     Without -c, list document counts by collection. With -c, print one JSON
     document per line in storage-key order, after skipping --skip documents
     (default 0). Return up to --limit documents (default 50, maximum 500).
-    As with REST, negative skips are treated as zero, and a limit outside
-    1–500 is treated as 500. Both flags apply only with -c.
+    As with REST, a negative skip and a limit outside 1–500 are refused.
+    Both flags require -c.
     The default output prints the LSN and, with -c, the total to stderr to
     keep stdout pipeable. Use -o json for one object with the LSN and query
     results; with -c, total counts all matching documents before pagination.
@@ -259,13 +263,15 @@ argon undo -p P -b B --from-lsn N [--to-lsn M] [--actor A] [--dry-run]
     Revert a range by restoring pre-images — append-only, never rewrites
     history. --actor filters a recorded label; later unselected writes
     are conflicts and skipped. Missing images are reported as unrecoverable.
+    The undo's own writes are recorded as actor "undo".
 
 argon undo --merge PLAN-ID [-p P] [--dry-run]
     Revert exactly what one applied merge plan changed, on the branch it was
     merged into, including a checked-out branch (capture records a merge's
     writes as actor "merge:<source>" with the plan in metadata merge_plan).
     Later writes to those documents are conflicts and skipped; refused while
-    capture has not recorded the whole merge.
+    capture has not recorded the whole merge. The undo's entries carry the plan
+    in metadata undone_merge_plan.
 
 argon restore preview -p P -b B (--lsn N | --time RFC3339)
 argon restore reset   -p P -b B (--lsn N | --time RFC3339) [--backup NAME]
@@ -404,6 +410,8 @@ and reports `"written_to_source": false`.
 
 ```
 argon pin create  -p P [-b B] --name N [--lsn L | --time T] [--note …]
+    Omit both to pin the current branch head; --lsn 0 pins LSN zero, the empty
+    starting state of main. On a fork, LSN zero is outside the branch's range.
 argon pin list    -p P
 argon pin delete  -p P --name N
 argon pin branch  -p P --name N --as NEW       durable branch from the pin
@@ -431,6 +439,10 @@ once. Without this flag, the URI uses the engine's MongoDB credentials.
 See [required MongoDB roles](OPERATIONS.md#exposure-and-credentials).
 
 ### Sandbox cleanup
+
+`discard` deletes a sandbox, also after `keep`. It refuses a branch that was
+never a sandbox. Use `argon branches delete` for that one, and for a sandbox
+that a release up to 2.14.1 kept without a credential.
 
 Expiry alone does not revoke a sandbox credential. Run
 `argon sandbox sweep -p myapp -o json` to see deleted branch names in

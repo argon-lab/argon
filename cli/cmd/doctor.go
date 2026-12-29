@@ -340,7 +340,11 @@ func runDeploymentCommand(cmd *cobra.Command, probe bool) error {
 			fmt.Fprintf(cmd.OutOrStdout(), "%s %-20s %s\n", state, check.Name, check.Detail)
 		}
 		for _, status := range report.Capture {
-			fmt.Fprintf(cmd.OutOrStdout(), "Capture: %s %s", status["branch_id"], status["state"])
+			name := fmt.Sprint(status["branch_id"])
+			if project, ok := status["project"]; ok {
+				name = fmt.Sprintf("%v/%v", project, status["branch"])
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Capture: %s %s", name, status["state"])
 			if detail, ok := status["error"].(string); ok && detail != "" {
 				fmt.Fprintf(cmd.OutOrStdout(), " (%s)", detail)
 			}

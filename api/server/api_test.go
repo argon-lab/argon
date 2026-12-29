@@ -380,6 +380,21 @@ func TestAPI_ConsoleReadSurface(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	require.Len(t, resp["documents"], 1)
 
+	// A page size or start out of range is refused, not adjusted.
+	for query, want := range map[string]string{
+		"limit=0": "limit must be between 1 and 500", "limit=-1": "limit must be between 1 and 500",
+		"limit=501": "limit must be between 1 and 500", "skip=-1": "skip must be at least 0",
+	} {
+		code, resp = do(t, router, "GET", path+"&"+query, nil)
+		require.Equal(t, http.StatusBadRequest, code, query)
+		assert.Contains(t, resp["error"], want, query)
+	}
+	for limit, want := range map[string]int{"1": 1, "500": 2} {
+		code, resp = do(t, router, "GET", path+"&limit="+limit, nil)
+		require.Equal(t, http.StatusOK, code, limit)
+		require.Len(t, resp["documents"], want, limit)
+	}
+
 	// Beyond the head is an error, stated plainly.
 	code, resp = do(t, router, "GET", "/api/v1/projects/console-api/branches/main/time-travel/query?lsn=99999", nil)
 	require.Equal(t, http.StatusBadRequest, code)
@@ -453,6 +468,18 @@ func TestAPI_ConsoleReadSurface(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	code, _ = do(t, router, "GET", "/api/v1/projects/console-api/branches/box", nil)
 	require.Equal(t, http.StatusNotFound, code)
+
+	// An ordinary branch is refused there, and deleted as a branch.
+	const work = "/api/v1/projects/console-api/branches/work"
+	code, resp = do(t, router, "POST", "/api/v1/projects/console-api/branches", map[string]interface{}{"name": "work"})
+	require.Equal(t, http.StatusCreated, code, "%v", resp)
+	code, resp = do(t, router, "DELETE", "/api/v1/projects/console-api/sandboxes/work", nil)
+	require.Equal(t, http.StatusConflict, code)
+	assert.Contains(t, resp["error"], "branch work is not a sandbox")
+	code, _ = do(t, router, "GET", work, nil)
+	require.Equal(t, http.StatusOK, code, "the branch still exists")
+	code, _ = do(t, router, "DELETE", work, nil)
+	require.Equal(t, http.StatusOK, code)
 }
 
 // assertIngesterTimes checks the raw status body: a timestamp without a value
@@ -753,6 +780,36 @@ func TestCreateProjectAndBranchRejectBlankNames(t *testing.T) {
 	require.Contains(t, resp["error"], "branch name must not be empty")
 }
 
+func TestCheckoutAgainLeavesOutTheCounts(t *testing.T) {
+	dbName := fmt.Sprintf("argon_api_checkout_again_%d", time.Now().UnixNano())
+	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = services.Client.Database(dbName).Drop(context.Background()) })
+	router := NewRouter(services)
+	t.Cleanup(router.Shutdown)
+	code, _ := do(t, router, "POST", "/api/v1/projects", map[string]string{"name": "again"})
+	require.Equal(t, http.StatusCreated, code)
+	writer, err := services.WriterFor("again", "main")
+	require.NoError(t, err)
+	_, err = writer.Put(context.Background(), "docs", bson.M{"_id": "d1"})
+	require.NoError(t, err)
+
+	code, first := do(t, router, "POST", "/api/v1/projects/again/branches/main/checkout", nil)
+	require.Equal(t, http.StatusOK, code, "%v", first)
+	t.Cleanup(func() { _ = services.Client.Database(first["physical_db"].(string)).Drop(context.Background()) })
+	require.EqualValues(t, 1, first["collections"])
+	require.EqualValues(t, 1, first["documents"])
+	require.NotContains(t, first, "already_checked_out")
+
+	code, again := do(t, router, "POST", "/api/v1/projects/again/branches/main/checkout", nil)
+	require.Equal(t, http.StatusOK, code, "%v", again)
+	require.Equal(t, true, again["already_checked_out"])
+	require.Equal(t, first["connection_string"], again["connection_string"])
+	for _, count := range []string{"collections", "documents", "indexes", "index_notes"} {
+		require.NotContains(t, again, count)
+	}
+}
+
 func TestPinBranchRejectsBlankName(t *testing.T) {
 	dbName := fmt.Sprintf("argon_api_blankpin_%d", time.Now().UnixNano())
 	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)
@@ -888,4 +945,42 @@ func TestAPI_KeepAndReleaseReportWhatTheyDid(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, "%v", resp)
 	assert.Equal(t, false, resp["released"])
 	assert.Equal(t, "branch main is not checked out; nothing to release", resp["message"])
+}
+
+func TestAPI_PinLSNZeroIsNotTheHead(t *testing.T) {
+	dbName := fmt.Sprintf("argon_api_pin_zero_test_%d", time.Now().UnixNano())
+	services, err := walcli.NewServicesAt("mongodb://localhost:27017", dbName)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = services.Client.Database(dbName).Drop(context.Background())
+	})
+	router := NewRouter(services)
+	t.Cleanup(router.Shutdown)
+
+	code, _ := do(t, router, "POST", "/api/v1/projects", map[string]string{"name": "zero"})
+	require.Equal(t, http.StatusCreated, code)
+	writer, err := services.WriterFor("zero", "main")
+	require.NoError(t, err)
+	head, err := writer.Put(context.Background(), "docs", bson.M{"_id": "d"})
+	require.NoError(t, err)
+	code, resp := do(t, router, "POST", "/api/v1/projects/zero/branches", map[string]string{"name": "fork", "from": "main"})
+	require.Equal(t, http.StatusCreated, code, "%v", resp)
+
+	pins := "/api/v1/projects/zero/pins"
+	for name, tc := range map[string]struct {
+		body map[string]any
+		want int64
+	}{
+		"omitted": {map[string]any{}, head},
+		"null":    {map[string]any{"lsn": nil}, head},
+		"zero":    {map[string]any{"lsn": 0}, 0},
+	} {
+		tc.body["name"] = name
+		code, resp = do(t, router, "POST", pins, tc.body)
+		require.Equal(t, http.StatusCreated, code, "%s: %v", name, resp)
+		assert.EqualValues(t, tc.want, resp["lsn"], name)
+	}
+	code, resp = do(t, router, "POST", pins, map[string]any{"name": "fork-zero", "branch": "fork", "lsn": 0})
+	require.Equal(t, http.StatusConflict, code)
+	assert.Contains(t, resp["error"], "outside branch range")
 }

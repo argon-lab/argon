@@ -459,9 +459,18 @@ func (s *Services) PrepareCollection(ctx context.Context, branchID, name string)
 	return checkout.EnablePrePostImages(ctx, s.Client.Database(own), name)
 }
 
-// SyncBranch makes completed native writes visible to versioned control-plane
-// operations. A merge also compares the parent, so drain both live databases.
+// SyncBranch makes completed native writes to the branch visible to versioned
+// control-plane operations. It leaves the parent alone: a branch reads its
+// parent only up to the fork point, which was captured before the fork.
 func (s *Services) SyncBranch(ctx context.Context, branchID string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return s.Ingest.Drain(ctx, branchID)
+}
+
+// SyncBranchAndParent is SyncBranch for a diff or a merge, which compare the
+// branch with the current state of its parent.
+func (s *Services) SyncBranchAndParent(ctx context.Context, branchID string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := s.Ingest.Drain(ctx, branchID); err != nil {
@@ -471,10 +480,39 @@ func (s *Services) SyncBranch(ctx context.Context, branchID string) error {
 	if err != nil {
 		return err
 	}
-	if branch.ParentID != "" {
-		return s.Ingest.Drain(ctx, branch.ParentID)
+	if branch.ParentID == "" {
+		return nil
+	}
+	if err := s.Ingest.Drain(ctx, branch.ParentID); err != nil {
+		name := branch.ParentID
+		if parent, lookupErr := s.Branches.GetBranchByID(name); lookupErr == nil {
+			name = parent.Name
+		}
+		return fmt.Errorf("parent branch %q: %w", name, err)
 	}
 	return nil
+}
+
+// SyncBranchAtRecordedLSN drains capture like SyncBranch for a command that
+// reads, pins or forks one point of a branch's history. When the drain fails,
+// for example because a collection drop degraded capture, the history up to
+// the branch's recorded head is still complete. If the caller named an LSN
+// (named) at or below that head, the command goes on without the drain.
+// Otherwise the error is returned and says which LSNs can still be used.
+// Without a named LSN the caller expects the latest writes, so it is refused.
+func (s *Services) SyncBranchAtRecordedLSN(ctx context.Context, branchID string, lsn int64, named bool) error {
+	err := s.SyncBranch(ctx, branchID)
+	if err == nil {
+		return nil
+	}
+	branch, branchErr := s.Branches.GetBranchByID(branchID)
+	if branchErr != nil {
+		return err
+	}
+	if named && lsn <= branch.HeadLSN {
+		return nil
+	}
+	return fmt.Errorf("%w; LSNs up to the recorded head %d can still be read and forked", err, branch.HeadLSN)
 }
 
 // RunSandboxSweeper reaps expired sandboxes while a managed API/MCP server runs.

@@ -12,6 +12,7 @@ package undo
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/argon-lab/argon/v2/internal/mongoexpr"
 	"github.com/argon-lab/argon/v2/internal/wal"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -42,6 +44,9 @@ func NewService(walService *wal.Service, branches *branchwal.BranchService, clie
 	return &Service{wal: walService, branches: branches, client: client, mat: mat}
 }
 
+// undoActor labels an undo's own writes.
+const undoActor = "undo"
+
 // Compensation is one document's planned restoration.
 type Compensation struct {
 	Collection string `json:"collection"`
@@ -53,6 +58,15 @@ type Compensation struct {
 	// exist before the range (the compensation is a delete).
 	Restore bson.M `json:"restore"`
 	Before  bson.M `json:"before"`
+}
+
+// MarshalJSON writes an embedded document in _id as an object.
+func (c Compensation) MarshalJSON() ([]byte, error) {
+	type plain Compensation
+	c.ID = wal.PlainJSON(c.ID)
+	c.Restore = wal.PlainDocument(c.Restore)
+	c.Before = wal.PlainDocument(c.Before)
+	return json.Marshal(plain(c))
 }
 
 // Conflict marks a document changed after the selected range, or by another
@@ -81,6 +95,9 @@ type Plan struct {
 	// Unrecoverable entry apart, in the same order, so text output can show
 	// the document ID readably. Collection names may contain '/'.
 	unrecoverableDocs []docKey
+
+	// mergePlan is the merge plan this undo reverts, if it was built for one.
+	mergePlan string
 }
 
 // UnrecoverableDocuments returns the collection and stored document key of
@@ -137,6 +154,7 @@ func (s *Service) BuildMergePlan(branch *wal.Branch, planID string, fromLSN int6
 	if err != nil {
 		return nil, err
 	}
+	plan.mergePlan = planID
 	if found < changes {
 		if !branch.IsLive() {
 			return nil, fmt.Errorf("branch %s holds %d of the merge's %d changes; the rest are no longer in its history", branch.Name, found, changes)
@@ -344,10 +362,23 @@ func (s *Service) applyPhysical(ctx context.Context, branch *wal.Branch, plan *P
 		return 0, 0, err
 	}
 	physical := s.client.Database(own)
+	markers := physical.Collection(wal.MergeMarkerCollection)
+	marker := bson.M{"_id": "undo:" + primitive.NewObjectID().Hex(), "actor": undoActor}
+	if plan.mergePlan != "" {
+		marker[wal.UndoneMergePlanKey] = plan.mergePlan
+	}
 	_, err = s.wal.WithTransaction(ctx, func(sc mongo.SessionContext) (interface{}, error) {
 		restored, deleted = 0, 0
 		if err := s.branches.FenceBranch(sc, branch); err != nil {
 			return nil, err
+		}
+		if len(plan.Compensations) == 0 {
+			return nil, nil
+		}
+		// As for a merge, the marker comes first, so capture reads it before
+		// the changes of the same transaction, and goes last.
+		if _, err := markers.InsertOne(sc, marker); err != nil {
+			return nil, fmt.Errorf("failed to mark the undo for capture: %w", err)
 		}
 		for _, c := range plan.Compensations {
 			coll := physical.Collection(c.Collection)
@@ -383,6 +414,9 @@ func (s *Service) applyPhysical(ctx context.Context, branch *wal.Branch, plan *P
 			}
 			restored++
 		}
+		if _, err := markers.DeleteOne(sc, bson.M{"_id": marker["_id"]}); err != nil {
+			return nil, fmt.Errorf("failed to remove the undo marker: %w", err)
+		}
 		return nil, nil
 	})
 	if err != nil {
@@ -399,8 +433,11 @@ func (s *Service) applyWAL(ctx context.Context, branch *wal.Branch, plan *Plan) 
 			BranchID:   branch.ID,
 			Collection: c.Collection,
 			DocumentID: c.DocumentID,
-			Actor:      "undo",
+			Actor:      undoActor,
 			Metadata:   map[string]interface{}{"previous_exists": c.Before != nil},
+		}
+		if plan.mergePlan != "" {
+			entry.Metadata[wal.UndoneMergePlanKey] = plan.mergePlan
 		}
 		if c.Before != nil {
 			pre, err := bson.Marshal(c.Before)
