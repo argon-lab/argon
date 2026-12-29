@@ -670,7 +670,7 @@ func toolDiff(ctx context.Context, s *Server, args map[string]interface{}) (stri
 	if err != nil {
 		return "", err
 	}
-	if err := s.services.SyncBranch(ctx, branchID); err != nil {
+	if err := s.services.SyncBranchAndParent(ctx, branchID); err != nil {
 		return "", err
 	}
 	plan, err := s.services.Merge.Compute(branchID)
@@ -690,7 +690,7 @@ func toolMergePreview(ctx context.Context, s *Server, args map[string]interface{
 	if err != nil {
 		return "", err
 	}
-	if err := s.services.SyncBranch(ctx, branchID); err != nil {
+	if err := s.services.SyncBranchAndParent(ctx, branchID); err != nil {
 		return "", err
 	}
 	plan, err := s.services.Merge.Preview(ctx, branchID)
@@ -721,7 +721,7 @@ func toolMergeApply(ctx context.Context, s *Server, args map[string]interface{})
 	if err != nil {
 		return "", err
 	}
-	if err := s.services.SyncBranch(ctx, plan.SourceBranchID); err != nil {
+	if err := s.services.SyncBranchAndParent(ctx, plan.SourceBranchID); err != nil {
 		return "", err
 	}
 	result, err := s.services.Merge.Apply(ctx, planID, argString(args, "strategy"))

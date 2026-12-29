@@ -44,7 +44,7 @@ merge plan.`,
 			return err
 		}
 
-		if err := services.SyncBranch(cmd.Context(), branchID); err != nil {
+		if err := services.SyncBranchAndParent(cmd.Context(), branchID); err != nil {
 			return err
 		}
 		plan, err := services.Merge.Compute(branchID)
@@ -103,7 +103,7 @@ and the source connection string (--uri or ARGON_SOURCE_URI).`,
 			return err
 		}
 
-		if err := services.SyncBranch(cmd.Context(), branchID); err != nil {
+		if err := services.SyncBranchAndParent(cmd.Context(), branchID); err != nil {
 			return err
 		}
 		ctx := cmd.Context()
@@ -294,7 +294,7 @@ again to create a new plan.`,
 				return err
 			}
 		}
-		if err := services.SyncBranch(cmd.Context(), plan.SourceBranchID); err != nil {
+		if err := services.SyncBranchAndParent(cmd.Context(), plan.SourceBranchID); err != nil {
 			return err
 		}
 		if writeBack {
