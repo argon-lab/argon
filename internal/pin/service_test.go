@@ -5,6 +5,15 @@ import (
 	"testing"
 )
 
+func TestCreateRejectsEmptyName(t *testing.T) {
+	s := &Service{}
+	for _, name := range []string{"", "  ", "\t"} {
+		if _, err := s.Create("project", "branch", name, 0, ""); !errors.Is(err, ErrPinNameEmpty) {
+			t.Errorf("Create(%q) err = %v, want ErrPinNameEmpty", name, err)
+		}
+	}
+}
+
 func TestCreateRejectsSlashInName(t *testing.T) {
 	s := &Service{}
 	for _, name := range []string{"v1/eval", "/", "v1/"} {

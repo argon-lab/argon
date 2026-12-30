@@ -284,6 +284,7 @@ func isInvalidName(err error) bool {
 		errors.Is(err, walcli.ErrProjectNameEmpty) ||
 		errors.Is(err, walcli.ErrProjectNameSlash) ||
 		errors.Is(err, walcli.ErrProjectNameDot) ||
+		errors.Is(err, walcli.ErrPinNameEmpty) ||
 		errors.Is(err, walcli.ErrPinNameSlash) ||
 		errors.Is(err, walcli.ErrPinNameDot)
 }

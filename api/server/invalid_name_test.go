@@ -17,6 +17,7 @@ func TestInvalidNameIsABadRequest(t *testing.T) {
 		walcli.ErrProjectNameEmpty,
 		walcli.ErrProjectNameSlash,
 		walcli.ErrProjectNameDot,
+		walcli.ErrPinNameEmpty,
 		walcli.ErrPinNameSlash,
 		walcli.ErrPinNameDot,
 		fmt.Errorf("create sandbox: %w", walcli.ErrBranchNameSlash),

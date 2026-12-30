@@ -649,6 +649,9 @@ var ErrProjectNameSlash = wal.ErrProjectNameSlash
 // ErrProjectNameDot reports a project named "." or "..".
 var ErrProjectNameDot = wal.ErrProjectNameDot
 
+// ErrPinNameEmpty reports a pin name that is blank after trimming.
+var ErrPinNameEmpty = pin.ErrPinNameEmpty
+
 // ErrPinNameSlash reports a pin name that contains '/'.
 var ErrPinNameSlash = pin.ErrPinNameSlash
 

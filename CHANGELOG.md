@@ -33,6 +33,8 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- `argon pin create` and `POST /api/v1/projects/:project/pins` now reject a
+  pin name that is blank after trimming.
 - After capture degrades, for example because a collection was dropped, the
   history recorded before the gap can be read, pinned and forked again.
   `argon time-travel query --lsn N`, `argon pin create --lsn N`,
