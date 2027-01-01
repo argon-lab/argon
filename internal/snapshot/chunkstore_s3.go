@@ -35,7 +35,7 @@ func NewS3ChunkStore(ctx context.Context, cfg S3Config) (ChunkStore, error) {
 		return nil, fmt.Errorf("s3 chunk store requires a bucket")
 	}
 	if cfg.Prefix == "" {
-		cfg.Prefix = "argon/chunks"
+		cfg.Prefix = defaultChunkPrefix
 	}
 
 	awsCfg, err := awsconfig.LoadDefaultConfig(ctx)
@@ -55,17 +55,9 @@ func NewS3ChunkStore(ctx context.Context, cfg S3Config) (ChunkStore, error) {
 	return &s3ChunkStore{client: client, bucket: cfg.Bucket, prefix: cfg.Prefix}, nil
 }
 
-func (s *s3ChunkStore) key(id string) string {
-	shard := "00"
-	if len(id) >= 2 {
-		shard = id[:2]
-	}
-	return s.prefix + "/" + shard + "/" + id
-}
-
 func (s *s3ChunkStore) Put(ctx context.Context, data []byte) (string, error) {
 	id := chunkID(data)
-	key := s.key(id)
+	key := chunkKey(s.prefix, id)
 
 	// Chunks are immutable and content-addressed: if the object exists,
 	// its bytes are these bytes, so skip the upload entirely.
@@ -98,7 +90,7 @@ func (s *s3ChunkStore) Delete(ctx context.Context, ids []string) error {
 	for _, id := range ids {
 		_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 			Bucket: aws.String(s.bucket),
-			Key:    aws.String(s.key(id)),
+			Key:    aws.String(chunkKey(s.prefix, id)),
 		})
 		if err != nil {
 			return fmt.Errorf("failed to delete chunk %s: %w", id, err)
@@ -110,7 +102,7 @@ func (s *s3ChunkStore) Delete(ctx context.Context, ids []string) error {
 func (s *s3ChunkStore) Get(ctx context.Context, id string) ([]byte, error) {
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucket),
-		Key:    aws.String(s.key(id)),
+		Key:    aws.String(chunkKey(s.prefix, id)),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to load chunk %s: %w", id, err)

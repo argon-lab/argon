@@ -833,11 +833,39 @@ environment:
 |---|---|---|
 | `mongodb` (default) | — | chunks in `argon_wal.wal_snapshot_chunks`; zero setup |
 | `s3` (cloud default) | `ARGON_S3_BUCKET` (required), `ARGON_S3_PREFIX` (default `argon/chunks`), `ARGON_S3_ENDPOINT` (MinIO/R2/Ceph), plus standard `AWS_*` credentials | recommended for cloud deployments |
+| `gcs` | `ARGON_GCS_BUCKET` (required), `ARGON_GCS_PREFIX` (default `argon/chunks`) | Google Cloud Storage using Application Default Credentials |
 | `filesystem` | `ARGON_SNAPSHOT_DIR` (required) | self-hosted disks |
 
 Snapshots happen automatically (roughly every 1,000 entries per branch,
-plus immediately after imports); `argon snapshot create` forces one. GCS
-is not yet a backend.
+plus immediately after imports); `argon snapshot create` forces one.
+
+For GCS, create the bucket first and grant the runtime identity permission
+to create, read and delete objects. Each chunk uses the key
+`<prefix>/<first two hex digits>/<SHA-256>`. Conditional creation keeps
+concurrent uploads from replacing existing chunks.
+
+```sh
+export ARGON_SNAPSHOT_STORE=gcs
+export ARGON_GCS_BUCKET=my-snapshot-bucket
+```
+
+For a credential-free local test, start `fake-gcs-server` v1.54.0 and create
+the test bucket. The test sets `STORAGE_EMULATOR_HOST` from the endpoint.
+The shared snapshot tests also require the MongoDB replica set described in
+[CONTRIBUTING.md](../CONTRIBUTING.md).
+
+```sh
+fake-gcs-server -scheme http -host 127.0.0.1 -port 4443 -backend memory
+```
+
+In another terminal, from the repository root:
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{"name":"argon-test"}' \
+  http://127.0.0.1:4443/storage/v1/b
+ARGON_TEST_GCS_ENDPOINT=http://127.0.0.1:4443 ARGON_TEST_GCS_BUCKET=argon-test \
+  go test -race ./tests/wal -run TestChunkStore -count=1
+```
 
 ## Retention and GC
 

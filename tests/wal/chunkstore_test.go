@@ -22,8 +22,7 @@ import (
 )
 
 // chunkStoreBackends returns every backend available in this environment.
-// MongoDB and filesystem always run; S3 runs against an S3-compatible
-// endpoint (MinIO in CI and local dev) when ARGON_TEST_S3_ENDPOINT is set.
+// MongoDB and filesystem always run. S3 and GCS require their test endpoints.
 func chunkStoreBackends(t *testing.T) map[string]snapshot.ChunkStore {
 	t.Helper()
 	backends := make(map[string]snapshot.ChunkStore)
@@ -51,6 +50,9 @@ func chunkStoreBackends(t *testing.T) map[string]snapshot.ChunkStore {
 		t.Log("ARGON_TEST_S3_ENDPOINT not set; skipping the s3 backend")
 	}
 
+	if os.Getenv("ARGON_TEST_GCS_ENDPOINT") != "" {
+		backends["gcs"] = testGCSStore(t)
+	}
 	return backends
 }
 

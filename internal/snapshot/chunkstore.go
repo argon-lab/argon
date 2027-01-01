@@ -18,9 +18,8 @@ import (
 // their chunks.
 //
 // The MongoDB implementation keeps chunks in a collection, which works on
-// any deployment with zero extra infrastructure. S3 (chunkstore_s3.go) and
-// filesystem (chunkstore_fs.go) backends implement the same interface; a
-// GCS backend is planned.
+// any deployment with zero extra infrastructure. S3, GCS and filesystem backends
+// implement the same interface.
 type ChunkStore interface {
 	// Put stores data and returns its content address.
 	Put(ctx context.Context, data []byte) (string, error)
@@ -39,6 +38,16 @@ type mongoChunkStore struct {
 // NewMongoChunkStore creates a chunk store backed by a MongoDB collection.
 func NewMongoChunkStore(db *mongo.Database) ChunkStore {
 	return &mongoChunkStore{chunks: db.Collection("wal_snapshot_chunks")}
+}
+
+const defaultChunkPrefix = "argon/chunks"
+
+func chunkKey(prefix, id string) string {
+	shard := "00"
+	if len(id) >= 2 {
+		shard = id[:2]
+	}
+	return prefix + "/" + shard + "/" + id
 }
 
 func chunkID(data []byte) string {

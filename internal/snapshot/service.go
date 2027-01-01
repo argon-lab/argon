@@ -46,7 +46,7 @@ func NewService(db *mongo.Database, branches *branchwal.BranchService, mat *mate
 }
 
 // NewServiceWithStore creates a snapshot service over a specific chunk
-// store backend (MongoDB, filesystem or S3 — see NewChunkStoreFromEnv).
+// store backend (MongoDB, filesystem, GCS or S3 — see NewChunkStoreFromEnv).
 // Manifests always stay in MongoDB; only chunk data moves.
 func NewServiceWithStore(db *mongo.Database, branches *branchwal.BranchService, mat *materializer.Service, store ChunkStore) (*Service, error) {
 	compressor, err := wal.NewCompressor(nil)
