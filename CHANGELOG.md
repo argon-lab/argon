@@ -11,6 +11,24 @@ Planned: GCS chunk-store backend; an opt-in read-your-writes barrier in
 the wire proxy (hold a write's ack until the ingester confirms the WAL
 entry — a synchronization barrier, not in-proxy capture).
 
+## [2.15.0] - 2027-01-01
+
+A one-time import keeps the field order of every document, and discarding a
+sandbox can no longer delete an ordinary branch.
+
+If you imported a database with `--source-quiesced`, check whether its
+documents have an embedded document as `_id`, or whether you match on whole
+embedded documents. If so, import it again into a new project: the copy made by
+an earlier release can miss documents. See the first entry under Fixed.
+
+Before you upgrade scripts:
+
+- `argon sandbox discard` no longer deletes ordinary branches. Use
+  `argon branches delete` for them, and for a sandbox that an earlier release
+  kept without a credential.
+- `time-travel query` fails on a `limit` or `skip` it used to replace.
+- `undo --actor ingest` no longer selects the writes of an earlier undo.
+
 ### Added
 
 - `argon time-travel query --time T` reads a branch as of an RFC 3339
@@ -83,6 +101,8 @@ entry — a synchronization barrier, not in-proxy capture).
   in order. It was a list of `Key`/`Value` pairs in `time-travel query`,
   `diff` and `undo --dry-run` on the CLI, and in the time-travel, diff and
   merge-plan endpoints.
+- `argon snapshot create -o json` prints the ID each snapshot is stored under.
+  It printed zeros, so it did not match `snapshot list` (#344).
 
 ## [2.14.1] - 2026-12-28
 
@@ -1767,7 +1787,8 @@ project's first commit is 2025-05-27 — and have been removed. Performance
 numbers now live only in the reproducible benchmark suite
 (https://github.com/argon-lab/benchmarks).
 
-[Unreleased]: https://github.com/argon-lab/argon/compare/v2.14.1...HEAD
+[Unreleased]: https://github.com/argon-lab/argon/compare/v2.15.0...HEAD
+[2.15.0]: https://github.com/argon-lab/argon/releases/tag/v2.15.0
 [2.14.1]: https://github.com/argon-lab/argon/releases/tag/v2.14.1
 [2.14.0]: https://github.com/argon-lab/argon/releases/tag/v2.14.0
 [2.4.1]: https://github.com/argon-lab/argon/releases/tag/v2.4.1
