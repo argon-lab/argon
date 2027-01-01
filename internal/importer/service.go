@@ -450,12 +450,14 @@ func (s *ImportService) importCollection(ctx context.Context, sourceDB *mongo.Da
 		if err := ctx.Err(); err != nil {
 			return importedCount, walEntriesCount, err
 		}
-		var doc bson.M
-		if err := wal.UnmarshalDocument(cursor.Current, &doc); err != nil {
+		// Every later read decodes the document, so refuse one that cannot be
+		// decoded now instead of publishing a project that cannot be read.
+		var decoded bson.M
+		if err := wal.UnmarshalDocument(cursor.Current, &decoded); err != nil {
 			return importedCount, walEntriesCount, fmt.Errorf("failed to decode document: %w", err)
 		}
 
-		entry, err := importEntry(branch, collectionName, doc)
+		entry, err := importEntry(branch, collectionName, cursor.Current)
 		if err != nil {
 			return importedCount, walEntriesCount, err
 		}
@@ -488,15 +490,14 @@ func (s *ImportService) importCollection(ctx context.Context, sourceDB *mongo.Da
 	return importedCount, walEntriesCount, nil
 }
 
-// importEntry builds a put entry for one imported document.
-func importEntry(branch *wal.Branch, collectionName string, doc bson.M) (*wal.Entry, error) {
-	id, exists := doc["_id"]
-	if !exists || id == nil {
-		return nil, fmt.Errorf("imported document in %s has no _id", collectionName)
-	}
-	postImage, err := bson.Marshal(doc)
+// importEntry builds the put entry for one document of the source. It stores
+// the bytes the source returned. Encoding a decoded document again would lose
+// the order of its fields, which is part of the value of an embedded document
+// and so of an embedded _id.
+func importEntry(branch *wal.Branch, collectionName string, document bson.Raw) (*wal.Entry, error) {
+	id, err := wal.DocumentIDFromImage(document)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal imported document: %w", err)
+		return nil, fmt.Errorf("invalid _id on imported document in %s: %w", collectionName, err)
 	}
 	return &wal.Entry{
 		ProjectID:  branch.ProjectID,
@@ -504,8 +505,10 @@ func importEntry(branch *wal.Branch, collectionName string, doc bson.M) (*wal.En
 		Operation:  wal.OpPut,
 		Collection: collectionName,
 		DocumentID: wal.DocumentIDString(id),
-		PostImage:  postImage,
-		Actor:      "importer",
+		// The cursor's document is valid only until its next step, and the
+		// entry waits for its batch.
+		PostImage: append(bson.Raw(nil), document...),
+		Actor:     "importer",
 	}, nil
 }
 

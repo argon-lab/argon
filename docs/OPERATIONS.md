@@ -122,6 +122,12 @@ during copying, consistency is outside the contract: discard that result and
 repeat. The result is a one-time copy that does not follow the source. This is
 the only way to import a standalone mongod.
 
+The copy keeps the field order of every document. Releases up to 2.14.1
+shuffled it, so an embedded document in the copy, including an embedded `_id`,
+can differ from the one in the source, and documents whose embedded `_id`
+differs only in field order can be missing. Upgrading does not repair a project
+imported by such a release: import the database again into a new project.
+
 ### Preflight, failure and recovery
 
 Preflight verifies readable ordinary collections before creating the target;
