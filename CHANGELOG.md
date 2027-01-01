@@ -33,6 +33,17 @@ entry — a synchronization barrier, not in-proxy capture).
 
 ### Fixed
 
+- `argon import database --source-quiesced` copies every document with the
+  field order it has in the source. It shuffled the fields at random, in
+  embedded documents too. MongoDB compares embedded documents with their field
+  order, so in the copy a lookup by an embedded `_id`, or an equality match on
+  a whole embedded document, could find nothing. Two documents whose embedded
+  `_id` differs only in field order could become one, which lost the other.
+  The source was never written, and `--online` imports were not affected. A
+  project imported by an earlier release stays as it is: import the database
+  again into a new project to correct it.
+- `argon import database --source-quiesced` accepts a document whose `_id` is
+  `null`, as `--online` does. It failed with `has no _id`.
 - `argon pin create` and `POST /api/v1/projects/:project/pins` now reject a
   pin name that is blank after trimming.
 - After capture degrades, for example because a collection was dropped, the

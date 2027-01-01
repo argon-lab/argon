@@ -304,17 +304,11 @@ func (s *ImportService) copyCollection(ctx context.Context, collection *mongo.Co
 		return nil
 	}
 	for cursor.Next(ctx) {
-		id, err := wal.DocumentIDFromImage(cursor.Current)
+		entry, err := importEntry(branch, collection.Name(), cursor.Current)
 		if err != nil {
-			return copied, fmt.Errorf("invalid _id on imported document in %s: %w", collection.Name(), err)
+			return copied, err
 		}
-		entries = append(entries, &wal.Entry{
-			ProjectID: branch.ProjectID, BranchID: branch.ID,
-			Operation: wal.OpPut, Collection: collection.Name(),
-			DocumentID: wal.DocumentIDString(id),
-			PostImage:  append(bson.Raw(nil), cursor.Current...),
-			Actor:      "importer",
-		})
+		entries = append(entries, entry)
 		if len(entries) >= batchSize {
 			if err := flush(); err != nil {
 				return copied, err
